@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carbon Capture Lab: How Svante Captures CO₂ from Cement</title>
+<meta name="description" content="An interactive simulator of Svante's CALF-20 carbon capture process, from cement kiln smoke to CO2 stored underground. By Hana Obaid.">
+<!--
+  ============================================================
+  CARBON CAPTURE LAB  (version 6)
+  An interactive simulator of Svante's MOF-based capture process.
+  Made by Hana Obaid as the Build phase of her carbon capture project.
+
+  HOW THIS FILE IS ORGANISED
+    1. <style>   all the colours, fonts and layout
+    2. <body>    the page itself, section by section
+    3. <script>  the data, the chemistry/physics models and the animations
+
+  Everything is in this one file so it runs on GitHub Pages
+  with no installs. Numbers come from public sources listed
+  in section 10. Simplified models are clearly labelled.
+  ============================================================
+-->
+<style>
+:root{
+  --ink:#0f1f2e; --text:#1d2b38; --muted:#5b6b7a; --faint:#8a99a8;
+  --bg:#f5f7f9; --card:#ffffff; --line:#dfe6ec; --soft:#eef3f7;
+  --cold:#1f6fd1; --cold-bg:#e7f0fb;
+  --hot:#e0552b;  --hot-bg:#fcebe5;
+  --cool:#0f9a82; --cool-bg:#e2f5f0;
+  --gold:#d98c0b; --gold-bg:#fdf3e1;
+  --co2:#2a2f35; --n2:#7fb2e6; --o2:#e46f6f; --h2o:#2d8ad8; --sox:#a66bd3;
+  --good:#1e8a4c; --bad:#c0392b;
+  --r:12px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--text);background:var(--bg);line-height:1.6;font-size:16px}
+a{color:var(--cold)}
+sub,sup{font-size:.72em}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+/* ---------- top navigation ---------- */
+nav.top{position:sticky;top:0;z-index:50;background:rgba(250,249,246,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.top .wrap{display:flex;gap:4px;align-items:center;overflow-x:auto;padding-top:8px;padding-bottom:8px;scrollbar-width:none}
+nav.top .brand{color:var(--ink);font-weight:700;margin-right:12px;white-space:nowrap}
+nav.top a{color:var(--muted);text-decoration:none;font-size:13.5px;padding:6px 10px;border-radius:20px;white-space:nowrap}
+nav.top a:hover,nav.top a.on{background:var(--ink);color:#fff}
+
+/* ---------- hero ---------- */
+header.hero{position:relative;overflow:hidden;background:#efede7;color:var(--ink);padding:60px 0 44px;border-bottom:1px solid #e2ded4}
+.hero .wrap{position:relative;z-index:2}
+.hero-art{position:absolute;right:0;bottom:0;width:min(600px,48%);height:auto;z-index:1;opacity:.95;pointer-events:none}
+.hero h1{font-size:clamp(30px,5vw,50px);line-height:1.1;margin:0 0 14px;letter-spacing:-.5px;max-width:640px}
+.hero .lead{font-size:18px;color:#4b5a68;max-width:600px;margin:0 0 28px}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:600px}
+.stat{background:rgba(255,255,255,.88);border:1px solid #e2ded4;border-radius:var(--r);padding:16px}
+.stat b{display:block;font-size:28px;color:var(--ink);line-height:1.15}
+.stat span{font-size:13.5px;color:var(--muted)}
+.eq-strip{margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;max-width:640px}
+.eq-strip div{background:rgba(255,255,255,.88);border:1px solid #e2ded4;border-radius:8px;padding:8px 14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;color:#8a3b17}
+.eq-strip small{display:block;color:var(--muted);font-family:system-ui,sans-serif;font-size:12px}
+@keyframes rise{0%{transform:translate(0,0) scale(.7);opacity:0}15%{opacity:.85}100%{transform:translate(60px,-150px) scale(1.6);opacity:0}}
+.hero-art .smoke{animation:rise 7s linear infinite;transform-box:fill-box;transform-origin:center}
+.hero-art .s2{animation-delay:1.75s}.hero-art .s3{animation-delay:3.5s}.hero-art .s4{animation-delay:5.25s}
+/* ---------- illustrated cycle ---------- */
+.cy-card{padding:14px}
+#cySvg{width:100%;height:auto;display:block;border-radius:8px}
+.cy-lbl{font:600 13px system-ui,sans-serif;fill:#3f4a55}
+.cy-chem{font:600 13px ui-monospace,Menlo,Consolas,monospace;fill:#8a3b17}
+.cy-tiny{font:600 11px system-ui,sans-serif}
+.cy-el{transition:opacity .4s}
+.cy-el.dim{opacity:.3}
+.cy-el.hl{filter:drop-shadow(0 0 6px rgba(217,140,11,.55))}
+.cy-path{transition:opacity .4s}
+.cy-path.off{display:none}
+.cy-panel{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:end;padding:14px 6px 4px}
+.cy-step{font-size:12.5px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--gold)}
+@keyframes puff{0%{transform:translate(0,0);opacity:.9}100%{transform:translate(18px,-16px);opacity:.35}}
+.puff{animation:puff 2.4s ease-in-out infinite alternate}.puff.p2{animation-delay:.6s}.puff.p3{animation-delay:1.2s}
+.divider-art{width:100%;height:auto;display:block;margin:4px 0 18px}
+@media(prefers-reduced-motion:reduce){.hero-art .smoke,.puff{animation:none}}
+/* ---------- sections ---------- */
+section{padding:56px 0 20px;scroll-margin-top:52px}
+.kicker{font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--cool)}
+h2{font-size:clamp(24px,3.4vw,32px);margin:6px 0 10px;color:var(--ink);line-height:1.2}
+h3{font-size:18px;margin:0 0 8px;color:var(--ink)}
+.intro{max-width:780px;color:var(--muted);font-size:17px;margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid-60{display:grid;grid-template-columns:3fr 2fr;gap:18px}
+.note{font-size:13px;color:var(--muted)}
+.callout{border-left:4px solid var(--gold);background:var(--gold-bg);padding:12px 16px;border-radius:0 8px 8px 0;margin:16px 0;font-size:15px}
+.callout.blue{border-color:var(--cold);background:var(--cold-bg)}
+.callout.green{border-color:var(--cool);background:var(--cool-bg)}
+.callout.red{border-color:var(--hot);background:var(--hot-bg)}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:20px}
+.pill.easy{background:#e9eef3;color:#4d5f70}.pill.important{background:var(--hot-bg);color:#a83a18}.pill.hardest{background:#efe7fa;color:#6a3ea1}
+
+/* ---------- controls ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;font-size:14px;cursor:pointer;color:var(--text);font-family:inherit}
+.chip:hover{border-color:var(--faint)}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ctrl{margin:12px 0}
+.ctrl label{display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:var(--ink)}
+.ctrl label output{font-weight:700;color:var(--cold);font-variant-numeric:tabular-nums}
+.ctrl .hint{font-size:12.5px;color:var(--muted);margin-top:2px}
+input[type=range]{width:100%;accent-color:var(--cold)}
+.btn{border:0;background:var(--ink);color:#fff;border-radius:8px;padding:9px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.hot{background:var(--hot)}.btn.cold{background:var(--cold)}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+
+/* ---------- readouts ---------- */
+.readouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.ro{background:var(--soft);border-radius:10px;padding:10px 12px}
+.ro b{display:block;font-size:22px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.2}
+.ro span{font-size:12.5px;color:var(--muted)}
+.ro.hot{background:var(--hot-bg)}.ro.cold{background:var(--cold-bg)}.ro.green{background:var(--cool-bg)}.ro.gold{background:var(--gold-bg)}
+.big-answer{background:var(--ink);color:#fff;border-radius:var(--r);padding:18px 20px;margin-top:14px}
+.big-answer b{font-size:34px;color:#7fe0c6;display:block;line-height:1.1}
+.big-answer span{color:#c9d6e2;font-size:14px}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12.5px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:700}
+.tbl-wrap{overflow-x:auto}
+
+/* ---------- concentration bars ---------- */
+.cbar{display:grid;grid-template-columns:170px 1fr 70px;gap:10px;align-items:center;margin:7px 0;cursor:pointer;font-size:14px}
+.cbar .track{height:20px;background:var(--soft);border-radius:5px;position:relative;overflow:hidden}
+.cbar .fill{height:100%;border-radius:5px;transition:width .5s}
+.cbar.sel .name{font-weight:700;color:var(--ink)}
+.cbar .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* ---------- molecule canvas ---------- */
+canvas{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.fact{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:7px 0;font-size:14.5px}
+.fact:last-child{border:0}
+.fact span{color:var(--muted)}
+.fact b{color:var(--ink);text-align:right}
+
+/* ---------- process flow ---------- */
+.flow{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 14px}
+.flow .grp{flex:0 0 auto;border-radius:12px;padding:10px 8px 8px}
+.flow .grp h4{margin:0 0 8px 4px;font-size:12px;text-transform:uppercase;letter-spacing:.8px}
+.flow .grp.before{background:#f1ede7}.flow .grp.before h4{color:#8a5a1a}
+.flow .grp.inside{background:var(--cold-bg)}.flow .grp.inside h4{color:var(--cold)}
+.flow .grp.after{background:var(--cool-bg)}.flow .grp.after h4{color:var(--cool)}
+.flow .steps{display:flex;gap:6px}
+.flow button{width:78px;min-height:74px;border:1px solid var(--line);background:#fff;border-radius:10px;cursor:pointer;font-family:inherit;font-size:12px;padding:6px 4px;color:var(--text);position:relative;text-align:center;line-height:1.3}
+.flow button b{display:block;font-size:16px;color:var(--faint)}
+.flow button.on{border:2px solid var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.flow button.on b{color:var(--ink)}
+.flow button .star{position:absolute;top:4px;right:6px;color:var(--gold);font-size:13px}
+.stepcard{display:grid;grid-template-columns:3fr 2fr;gap:18px}
+.stepcard h3{font-size:22px}
+.cond{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.cond div{background:var(--soft);border-radius:8px;padding:8px 10px}
+.cond b{display:block;font-size:17px;color:var(--ink)}
+.cond span{font-size:12px;color:var(--muted)}
+.chem{background:#1b2a39;color:#ffd9a8;border-radius:8px;padding:10px 14px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;margin:10px 0;overflow-x:auto}
+.chem small{display:block;color:#9fb3c6;font-family:system-ui,sans-serif;font-size:12.5px;margin-top:3px}
+.compbar{display:flex;height:26px;border-radius:6px;overflow:hidden;margin:6px 0 4px}
+.compbar div{height:100%;transition:flex .5s}
+.srcs{font-size:12.5px;color:var(--muted);margin-top:10px}
+.srcs a{color:var(--muted)}
+.heatnote{background:var(--gold-bg);border-radius:8px;padding:10px 12px;font-size:14px;margin-top:10px}
+
+/* ---------- wheel ---------- */
+.wheel-wrap{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.zone-key{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.zone-key div{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.zone-key i{flex:0 0 14px;height:14px;border-radius:3px;margin-top:4px}
+
+/* ---------- energy ---------- */
+.heatbar{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:8px 0 4px;background:var(--soft)}
+.heatbar div{height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;transition:flex .4s}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.verdict{font-size:15px;padding:12px 14px;border-radius:10px;margin-top:12px}
+.verdict.good{background:var(--cool-bg);color:#0b6b5a}
+.verdict.mid{background:var(--gold-bg);color:#8a5a06}
+.verdict.bad{background:var(--hot-bg);color:#a83a18}
+
+/* ---------- cost bars ---------- */
+.costrow{display:grid;grid-template-columns:200px 1fr 90px;gap:10px;align-items:center;margin:8px 0;font-size:14px}
+.costrow .track{height:22px;background:var(--soft);border-radius:5px;position:relative}
+.costrow .seg{position:absolute;top:0;height:100%;border-radius:5px}
+.costrow .val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ---------- reality check ---------- */
+.check{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.check:last-child{border:0}
+.check .ic{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:14px}
+.ic.y{background:var(--good)}.ic.p{background:var(--gold)}.ic.n{background:var(--bad)}
+.check b{color:var(--ink)}
+.check p{margin:3px 0 0;font-size:14.5px;color:var(--muted)}
+
+/* ---------- glossary + sources ---------- */
+dl.gloss{display:grid;grid-template-columns:200px 1fr;gap:8px 16px;font-size:14.5px}
+dl.gloss dt{font-weight:700;color:var(--ink)}
+dl.gloss dd{margin:0;color:var(--muted)}
+ol.src{font-size:13.5px;color:var(--muted);padding-left:20px}
+ol.src li{margin:4px 0}
+footer{background:var(--ink);color:#b7c6d4;padding:30px 0;margin-top:50px;font-size:14px}
+
+/* ---------- responsive ---------- */
+@media(max-width:860px){
+  .hero-art{width:100%;opacity:.22}
+  .cy-panel{grid-template-columns:1fr}
+  .grid2,.grid3,.grid-60,.stepcard,.wheel-wrap{grid-template-columns:1fr}
+  .cbar{grid-template-columns:120px 1fr 60px;font-size:13px}
+  .costrow{grid-template-columns:130px 1fr 70px;font-size:13px}
+  dl.gloss{grid-template-columns:1fr}
+  .cond{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- =========================================================
+     NAVIGATION
+     ========================================================= -->
+<nav class="top"><div class="wrap">
+  <span class="brand">Carbon Capture Lab</span>
+  <a href="#cycle">The story</a>
+  <a href="#problem">Concentration</a>
+  <a href="#both">Point source + DAC</a>
+  <a href="#mof">CALF-20</a>
+  <a href="#isotherm">Catch &amp; release</a>
+  <a href="#process">12 steps</a>
+  <a href="#wheel">The wheel</a>
+  <a href="#energy">Energy &amp; my idea</a>
+  <a href="#cost">Cost</a>
+  <a href="#reality">Reality check</a>
+  <a href="#after">After capture</a>
+  <a href="#sources">Sources</a>
+</div></nav>
+
+<!-- =========================================================
+     HERO
+     ========================================================= -->
+<header class="hero">
+<svg class="hero-art" viewBox="0 0 620 380" aria-hidden="true">
+  <rect x="0" y="330" width="620" height="50" fill="#e3ded2"/>
+  <rect x="300" y="150" width="70" height="180" fill="#c9cdd0"/>
+  <rect x="310" y="168" width="50" height="12" fill="#b6bbbf"/><rect x="310" y="200" width="50" height="12" fill="#b6bbbf"/><rect x="310" y="232" width="50" height="12" fill="#b6bbbf"/><rect x="310" y="264" width="50" height="12" fill="#b6bbbf"/>
+  <rect x="326" y="92" width="20" height="60" fill="#b6bbbf"/>
+  <g transform="rotate(3 370 300)"><rect x="370" y="292" width="210" height="30" rx="15" fill="#d3d6d8" stroke="#b6bbbf"/></g>
+  <rect x="430" y="232" width="120" height="66" fill="#d8dadc"/><polygon points="430,232 490,200 550,232" fill="#c9cdd0"/>
+  <rect x="230" y="250" width="70" height="80" fill="#d3d6d8"/>
+  <rect x="470" y="140" width="22" height="94" fill="#b6bbbf"/>
+  <g fill="#9aa0a5">
+    <circle class="smoke" cx="336" cy="84" r="16"/><circle class="smoke s2" cx="336" cy="84" r="16"/><circle class="smoke s3" cx="336" cy="84" r="16"/><circle class="smoke s4" cx="336" cy="84" r="16"/>
+    <circle class="smoke s2" cx="481" cy="132" r="12"/><circle class="smoke s4" cx="481" cy="132" r="12"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="700" font-size="13" fill="#7d858c"><text x="372" y="54">CO₂</text><text x="410" y="26">CO₂</text><text x="520" y="88">CO₂</text></g>
+</svg>
+<div class="wrap">
+  <h1>How Svante pulls CO₂ out of cement smoke</h1>
+  <p class="lead">An interactive simulator of Svante's MOF-based capture process: the chemistry of the filter, the 12 steps from kiln to underground storage, the energy it really needs, and my idea for powering it with the cement plant's own waste heat.</p>
+  <div class="stats">
+    <div class="stat"><b>42.2 Gt</b><span>CO₂ emitted worldwide in 2025 (fossil + land use)</span></div>
+    <div class="stat"><b>≈ 0.1%</b><span>of that is captured. Operating capacity was just over 50 Mt in early 2025</span></div>
+    <div class="stat"><b>≈ 8%</b><span>of global CO₂ comes from making cement</span></div>
+    <div class="stat"><b>≈ 60%</b><span>of cement's CO₂ comes from the limestone itself, not the fuel</span></div>
+  </div>
+  <div class="eq-strip">
+    <div>CaCO₃ → CaO + CO₂<small>Limestone breaks down in the kiln (≈ 900 °C). No fuel switch can stop this CO₂.</small></div>
+    <div>C + O₂ → CO₂<small>Burning fuel to heat the kiln to ≈ 1,450 °C</small></div>
+  </div>
+</div></header>
+
+<!-- =========================================================
+     THE JOURNEY OF A CARBON ATOM (illustrated cycle)
+     ========================================================= -->
+<section id="cycle"><div class="wrap">
+  <div class="kicker">The story</div>
+  <h2>The journey of one carbon atom, from rock and back to rock</h2>
+  <p class="intro">Cement's carbon has been locked in limestone for millions of years. The kiln sets it free. What happens next decides whether it melts glaciers or goes back underground. Switch between the two paths and step through each stage.</p>
+  <div class="chips" id="cyMode">
+    <button class="chip on" data-mode="air">Without capture</button>
+    <button class="chip" data-mode="cap">With Svante capture</button>
+  </div>
+  <div class="card cy-card">
+    <svg id="cySvg" viewBox="0 0 1000 470" role="img" aria-label="Illustration of carbon moving from a limestone quarry through a cement kiln, either into the air or through a capture plant into underground storage">
+      <defs>
+        <marker id="ah-hot" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="#e0552b" stroke-width="2"/></marker>
+        <marker id="ah-cool" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M1 1L9 5L1 9" fill="none" stroke="#0f9a82" stroke-width="2"/></marker>
+        <pattern id="pores" width="14" height="10" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1.6" fill="#a99d85"/><circle cx="11" cy="8" r="1.2" fill="#a99d85"/></pattern>
+      </defs>
+      <!-- sky and ground -->
+      <rect x="0" y="0" width="1000" height="252" fill="#eef2f4"/>
+      <rect x="0" y="250" width="1000" height="50" fill="#ddd3c1"/>
+      <rect x="0" y="300" width="1000" height="78" fill="#cfc4ae"/>
+      <rect x="0" y="376" width="1000" height="6" fill="#8f8572"/>
+      <rect x="0" y="382" width="1000" height="88" fill="#c2b69d"/>
+      <rect x="0" y="382" width="1000" height="88" fill="url(#pores)"/>
+      <text x="990" y="372" text-anchor="end" class="cy-lbl" fill="#6d6452">cap rock (seal)</text>
+      <text x="12" y="400" class="cy-lbl" fill="#6d6452">porous rock ≈ 1–3 km down</text>
+
+      <!-- stage: quarry -->
+      <g class="cy-el" data-el="quarry">
+        <polygon points="30,252 62,296 150,296 182,252" fill="#bcae93"/>
+        <rect x="72" y="276" width="22" height="14" fill="#e9e2d2" stroke="#a99d85"/><rect x="98" y="280" width="18" height="12" fill="#e9e2d2" stroke="#a99d85"/><rect x="120" y="274" width="20" height="16" fill="#e9e2d2" stroke="#a99d85"/>
+        <text x="106" y="240" text-anchor="middle" class="cy-lbl">Limestone quarry</text>
+        <text x="106" y="320" text-anchor="middle" class="cy-chem">CaCO₃</text>
+      </g>
+      <!-- stage: kiln -->
+      <g class="cy-el" data-el="kiln">
+        <rect x="222" y="104" width="54" height="148" fill="#a3adb6"/>
+        <rect x="230" y="118" width="38" height="10" fill="#8e98a2"/><rect x="230" y="146" width="38" height="10" fill="#8e98a2"/><rect x="230" y="174" width="38" height="10" fill="#8e98a2"/>
+        <rect x="241" y="56" width="16" height="50" fill="#8e98a2"/>
+        <g transform="rotate(4 276 232)"><rect x="276" y="220" width="150" height="24" rx="12" fill="#b8c0c7" stroke="#8e98a2"/></g>
+        <circle cx="430" cy="244" r="9" fill="#f2a623"/><circle cx="434" cy="244" r="5" fill="#e0552b"/>
+        <text x="345" y="208" text-anchor="middle" class="cy-lbl">Cement kiln ≈ 1,450 °C</text>
+        <text x="345" y="275" text-anchor="middle" class="cy-chem">CaCO₃ → CaO + CO₂</text>
+        <path class="cy-flow-cap" d="M182 270 Q200 262 222 250" fill="none" stroke="#8e98a2" stroke-width="3" stroke-dasharray="6 5"/>
+      </g>
+      <!-- path A: into the air -->
+      <g class="cy-path" data-path="air">
+        <g class="cy-el" data-el="chimney">
+          <circle class="puff" cx="249" cy="44" r="10" fill="#7d858c"/><circle class="puff p2" cx="262" cy="30" r="13" fill="#7d858c"/><circle class="puff p3" cx="282" cy="20" r="15" fill="#7d858c"/>
+          <path d="M296 22 Q330 10 360 26" fill="none" stroke="#e0552b" stroke-width="2.5" marker-end="url(#ah-hot)"/>
+          <text x="196" y="40" text-anchor="end" class="cy-lbl">Smoke up the stack</text>
+        </g>
+        <g class="cy-el" data-el="atmo">
+          <rect x="366" y="10" width="300" height="62" rx="31" fill="#fbe6de" stroke="#e0552b" stroke-dasharray="5 4"/>
+          <g fill="#2a2f35"><circle cx="410" cy="40" r="5"/><circle cx="470" cy="32" r="5"/><circle cx="530" cy="46" r="5"/><circle cx="590" cy="34" r="5"/><circle cx="630" cy="48" r="5"/></g>
+          <g fill="#d9534f"><circle cx="402" cy="40" r="3.4"/><circle cx="418" cy="40" r="3.4"/><circle cx="462" cy="32" r="3.4"/><circle cx="478" cy="32" r="3.4"/><circle cx="522" cy="46" r="3.4"/><circle cx="538" cy="46" r="3.4"/><circle cx="582" cy="34" r="3.4"/><circle cx="598" cy="34" r="3.4"/><circle cx="622" cy="48" r="3.4"/><circle cx="638" cy="48" r="3.4"/></g>
+          <text x="516" y="92" text-anchor="middle" class="cy-lbl">Atmosphere: ≈ 425 ppm CO₂ and rising</text>
+        </g>
+        <g class="cy-el" data-el="heat">
+          <circle cx="730" cy="44" r="22" fill="#f6c453"/>
+          <path d="M708 70 Q690 130 640 120" fill="none" stroke="#e0552b" stroke-width="2.5" marker-end="url(#ah-hot)"/>
+          <path d="M650 108 Q700 150 760 130" fill="none" stroke="#e0552b" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#ah-hot)"/>
+          <text x="700" y="166" text-anchor="middle" class="cy-lbl">Heat trapped</text>
+        </g>
+        <g class="cy-el" data-el="glacier">
+          <polygon points="770,252 880,96 990,252" fill="#9aa7b3"/>
+          <polygon points="846,146 880,96 914,146 896,140 880,152 864,140" fill="#ffffff"/>
+          <path d="M900 170 q4 8 0 12 q-4-4 0-12z M920 196 q4 8 0 12 q-4-4 0-12z" fill="#2d8ad8"/>
+          <rect x="770" y="244" width="220" height="8" fill="#7fb2e6"/>
+          <text x="880" y="80" text-anchor="middle" class="cy-lbl">Glaciers melt, sea level rises</text>
+        </g>
+      </g>
+      <!-- path B: Svante capture and storage -->
+      <g class="cy-path" data-path="cap">
+        <path d="M276 140 L470 140 L470 160" fill="none" stroke="#8e98a2" stroke-width="10" stroke-linejoin="round"/>
+        <g class="cy-el" data-el="capture">
+          <rect x="440" y="158" width="150" height="84" rx="10" fill="#e7f0fb" stroke="#1f6fd1" stroke-width="2"/>
+          <circle cx="484" cy="200" r="28" fill="#1f6fd1"/>
+          <path d="M484 200 L484 172 A28 28 0 0 1 512 200 Z" fill="#e0552b"/><path d="M484 200 L512 200 A28 28 0 0 1 498 224 Z" fill="#0f9a82"/>
+          <circle cx="484" cy="200" r="8" fill="#0f1f2e"/>
+          <text x="552" y="196" text-anchor="middle" class="cy-lbl" fill="#1f6fd1">Svante</text><text x="552" y="214" text-anchor="middle" class="cy-lbl" fill="#1f6fd1">filters</text>
+          <path d="M520 158 L520 120" fill="none" stroke="#7fb2e6" stroke-width="5"/><text x="530" y="118" class="cy-lbl">Clean gas out</text>
+        </g>
+        <g class="cy-el" data-el="pipe">
+          <path d="M590 200 L640 200 L640 420" fill="none" stroke="#0f9a82" stroke-width="7" stroke-linejoin="round"/>
+          <circle cx="640" cy="228" r="13" fill="#0f9a82"/><text x="640" y="232" text-anchor="middle" fill="#fff" class="cy-tiny">P</text>
+          <text x="656" y="232" class="cy-lbl">Compressed to ≈ 150 bar</text>
+        </g>
+        <g class="cy-el" data-el="store">
+          <ellipse cx="640" cy="426" rx="120" ry="28" fill="rgba(42,47,53,.18)"/>
+          <g fill="#2a2f35"><circle cx="580" cy="420" r="4"/><circle cx="604" cy="432" r="4"/><circle cx="628" cy="418" r="4"/><circle cx="660" cy="434" r="4"/><circle cx="688" cy="422" r="4"/><circle cx="712" cy="430" r="4"/></g>
+          <text x="500" y="410" text-anchor="end" class="cy-lbl">Stored as supercritical CO₂</text>
+        </g>
+        <g class="cy-el" data-el="mineral">
+          <g fill="#f4efe4" stroke="#8f8572"><path d="M740 410 l10-8 10 8-10 8z"/><path d="M764 428 l8-7 8 7-8 7z"/><path d="M786 412 l9-8 9 8-9 8z"/></g>
+          <text x="800" y="440" class="cy-lbl">Slowly turns back into CaCO₃</text>
+          <path d="M760 452 Q420 470 110 330" fill="none" stroke="#0f9a82" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#ah-cool)"/>
+          <text x="330" y="452" text-anchor="middle" class="cy-lbl" fill="#0b6b5a">Rock to rock: the loop closes</text>
+        </g>
+      </g>
+    </svg>
+    <div class="cy-panel">
+      <div><div class="cy-step" id="cyStep">Stage 1 of 6</div><h3 id="cyTitle"></h3><p id="cyText" style="margin:0"></p><div class="chem" id="cyChem"></div></div>
+      <div class="btnrow" style="justify-content:flex-end"><button class="btn ghost" id="cyPrev">← Back</button><button class="btn" id="cyNext">Next →</button></div>
+    </div>
+  </div>
+</div></section>
+
+
+<!-- =========================================================
+     1. THE CONCENTRATION PROBLEM
+     ========================================================= -->
+<section id="problem"><div class="wrap">
+  <div class="kicker">The concentration problem</div>
+  <h2>Why "easy carbon" gets captured first</h2>
+  <p class="intro">The less CO₂ there is in a gas, the more gas you must push through a machine, and the more energy physics demands, to pull out each tonne. Pick a source to see what that means.</p>
+  <div class="grid-60">
+    <div class="card">
+      <h3>CO₂ concentration by source</h3>
+      <div id="cbars"></div>
+      <p class="note">Bar length uses a logarithmic scale so open air (0.04%) is still visible. Click any row.</p>
+    </div>
+    <div class="card">
+      <h3 id="srcName">Cement kiln</h3>
+      <div id="srcPill"></div>
+      <div class="readouts">
+        <div class="ro"><b id="roConc">20%</b><span>CO₂ in the gas</span></div>
+        <div class="ro"><b id="roVol">2,500</b><span>m³ of gas to handle per tonne of CO₂</span></div>
+        <div class="ro"><b id="roWmin">6.2</b><span>kJ/mol: minimum separation work (thermodynamics)</span></div>
+        <div class="ro"><b id="roWminT">0.14</b><span>GJ per tonne CO₂ at the theoretical minimum</span></div>
+      </div>
+      <p id="srcNote" class="note" style="margin-top:12px"></p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>The chemistry behind it: entropy</h3>
+    <p style="margin:0 0 8px">Gases mix on their own because mixing increases entropy (disorder). Un-mixing them reverses that, so it always costs energy. The minimum work to pull out one mole of CO₂ completely from a gas with CO₂ fraction <i>y</i> is:</p>
+    <div class="chem">W<sub>min</sub> = −RT [ ln y + ((1 − y) / y) · ln(1 − y) ]<small>R = 8.314 J/(mol·K), T = 313 K (40 °C). Lower y → bigger W. Real machines need many times this minimum.</small></div>
+    <p class="note" style="margin:0">This is why the IEA puts capture from pure streams at about USD 15–25 per tonne but diluted streams at about USD 40–120 per tonne.</p>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     SVANTE DOES BOTH: POINT SOURCE AND DIRECT AIR CAPTURE
+     ========================================================= -->
+<section id="both"><div class="wrap">
+  <div class="kicker">One company, both ends of the problem</div>
+  <h2>Svante captures CO₂ from smokestacks <i>and</i> from open air</h2>
+  <p class="intro">Svante's filters are built for industrial point sources (cement, steel, hydrogen, pulp and paper) and for direct air capture (DAC). The filter <b>structure</b> is shared, but the <b>sorbent</b> inside changes, because air is about 500 times more dilute than cement smoke. The concentration problem shows up inside a single company.</p>
+  <div class="card">
+    <svg viewBox="0 0 1000 220" role="img" aria-label="Side by side: a chimney feeding a filter, and a fan pulling open air through a filter" style="width:100%;height:auto;display:block">
+      <rect x="0" y="0" width="1000" height="220" rx="10" fill="#f4f6f7"/>
+      <line x1="500" y1="20" x2="500" y2="200" stroke="#dfe6ec" stroke-width="2"/>
+      <!-- point source -->
+      <rect x="60" y="70" width="44" height="120" fill="#a3adb6"/><rect x="70" y="40" width="22" height="32" fill="#8e98a2"/>
+      <path d="M104 110 L230 110" stroke="#8e98a2" stroke-width="12"/>
+      <g fill="#2a2f35"><circle cx="130" cy="110" r="4"/><circle cx="150" cy="110" r="4"/><circle cx="170" cy="110" r="4"/><circle cx="190" cy="110" r="4"/><circle cx="210" cy="110" r="4"/></g>
+      <rect x="232" y="74" width="110" height="72" rx="8" fill="#e7f0fb" stroke="#1f6fd1" stroke-width="2"/>
+      <g stroke="#1f6fd1" stroke-width="2"><line x1="250" y1="84" x2="250" y2="136"/><line x1="266" y1="84" x2="266" y2="136"/><line x1="282" y1="84" x2="282" y2="136"/><line x1="298" y1="84" x2="298" y2="136"/><line x1="314" y1="84" x2="314" y2="136"/><line x1="330" y1="84" x2="330" y2="136"/></g>
+      <text x="287" y="168" text-anchor="middle" class="cy-lbl">CALF-20 filter (narrow gaps)</text>
+      <text x="200" y="30" text-anchor="middle" class="cy-lbl" font-weight="700">Point source: cement kiln, ≈ 20% CO₂</text>
+      <text x="170" y="92" text-anchor="middle" class="cy-tiny" fill="#5b6b7a">1 in 5 molecules is CO₂</text>
+      <!-- direct air -->
+      <text x="750" y="30" text-anchor="middle" class="cy-lbl" font-weight="700">Direct air capture: ≈ 0.042% CO₂</text>
+      <g fill="#7fb2e6"><circle cx="560" cy="80" r="4"/><circle cx="580" cy="100" r="4"/><circle cx="600" cy="72" r="4"/><circle cx="560" cy="130" r="4"/><circle cx="590" cy="150" r="4"/><circle cx="620" cy="120" r="4"/><circle cx="640" cy="90" r="4"/><circle cx="650" cy="140" r="4"/><circle cx="610" cy="170" r="4"/><circle cx="570" cy="175" r="4"/></g>
+      <circle cx="630" cy="160" r="4" fill="#2a2f35"/>
+      <rect x="690" y="64" width="150" height="100" rx="8" fill="#efe7fa" stroke="#6a3ea1" stroke-width="2"/>
+      <g stroke="#6a3ea1" stroke-width="2"><line x1="712" y1="74" x2="712" y2="154"/><line x1="742" y1="74" x2="742" y2="154"/><line x1="772" y1="74" x2="772" y2="154"/><line x1="802" y1="74" x2="802" y2="154"/></g>
+      <circle cx="890" cy="114" r="34" fill="none" stroke="#5b6b7a" stroke-width="3"/><path d="M890 114 L890 84 M890 114 L916 128 M890 114 L864 128" stroke="#5b6b7a" stroke-width="5" stroke-linecap="round"/>
+      <text x="765" y="188" text-anchor="middle" class="cy-lbl">Same structure, DAC sorbent, wider gaps</text>
+      <text x="600" y="200" text-anchor="middle" class="cy-tiny" fill="#5b6b7a">≈ 1 in 2,400 molecules is CO₂</text>
+    </svg>
+  </div>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card">
+      <h3>Side by side</h3>
+      <div class="tbl-wrap"><table>
+        <tr><th></th><th>Point source (cement)</th><th>Direct air capture</th></tr>
+        <tr><td><b>CO₂ in the gas</b></td><td>≈ 15–25%</td><td>≈ 0.042% (420 ppm)</td></tr>
+        <tr><td><b>Gas moved per tonne</b></td><td id="bVolP">≈ 2,500 m³</td><td id="bVolA">≈ 1.2 million m³</td></tr>
+        <tr><td><b>Minimum work (theory)</b></td><td id="bWP">–</td><td id="bWA">–</td></tr>
+        <tr><td><b>Sorbent</b></td><td>CALF-20 (zinc MOF, physisorption)</td><td>DAC sorbent from partners (e.g. Climeworks), designed for humid air</td></tr>
+        <tr><td><b>Release method</b></td><td>Rapid temperature swing with steam</td><td>Vacuum + temperature swing (Climeworks process)</td></tr>
+        <tr><td><b>What it fixes</b></td><td>Stops new emissions at the source</td><td>Removes CO₂ already in the air</td></tr>
+        <tr><td><b>Partners</b></td><td>Lafarge, Holcim, Linde</td><td>Climeworks, 3M</td></tr>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>What the DAC work has shown</h3>
+      <div class="fact"><span>Filter generations</span><b>Gen1 point-source sorbent → Gen2/3 DAC sorbents</b></div>
+      <div class="fact"><span>Climeworks Gen 3 with Svante's structure</span><b>≈ 2× capture capacity, ≈ ½ energy vs Gen 2</b></div>
+      <div class="fact"><span>Real-world testing</span><b>1,300+ cycles, semi-arid to saturated air</b></div>
+      <div class="fact"><span>Commercial deal</span><b>Supply agreement for 3 US DAC projects</b></div>
+      <div class="fact"><span>Manufacturing</span><b>3M joint development for DAC products</b></div>
+      <p class="srcs" id="dacRefs"></p>
+      <div class="callout green" style="margin-bottom:0"><b>Why this supports my focus:</b> DAC cleans up the past; point-source capture stops the present. Both are needed, but per tonne, the important carbon in a cement smokestack is far easier to catch than the same carbon once it has spread through the whole atmosphere. Catching it at the chimney comes first.</div>
+    </div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     2. INSIDE CALF-20
+     ========================================================= -->
+<section id="mof"><div class="wrap">
+  <div class="kicker">The material</div>
+  <h2>Inside CALF-20, Svante's molecular sponge</h2>
+  <p class="intro">CALF-20 is a metal-organic framework (MOF): zinc ions joined by small organic molecules into a crystal full of tiny pores. MOFs won the 2025 Nobel Prize in Chemistry. CO₂ fits the pores and is held by weak attraction; nitrogen barely sticks.</p>
+  <div class="grid-60">
+    <div class="card">
+      <h3>Watch the pores work</h3>
+      <canvas id="molCanvas" width="640" height="360" aria-label="Animation of gas molecules moving through a MOF pore"></canvas>
+      <div class="btnrow">
+        <button class="btn cold" id="molCold">Capture: 40 °C</button>
+        <button class="btn hot" id="molHot">Steam: 130 °C</button>
+      </div>
+      <div class="ctrl"><label>Filter temperature <output id="molTout">40 °C</output></label>
+        <input type="range" id="molT" min="20" max="160" value="40"></div>
+      <div class="legend"><span><i style="background:#9aa7b4"></i>Zinc (Zn²⁺) node</span><span><i style="background:var(--co2)"></i>CO₂</span><span><i style="background:var(--n2)"></i>N₂</span><span><i style="background:var(--o2)"></i>O₂</span><span><i style="background:var(--h2o)"></i>H₂O</span></div>
+      <div class="readouts">
+        <div class="ro cold"><b id="molStuck">0</b><span>CO₂ held on pore sites</span></div>
+        <div class="ro"><b id="molTheta">0%</b><span>Sites filled (model at 20% CO₂)</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>CALF-20 fact sheet</h3>
+      <div class="fact"><span>Formula</span><b class="mono">Zn₂(Tz)₂(Ox)</b></div>
+      <div class="fact"><span>Building blocks</span><b>Zn²⁺, 1,2,4-triazolate, oxalate</b></div>
+      <div class="fact"><span>Invented</span><b>Shimizu lab, Univ. of Calgary</b></div>
+      <div class="fact"><span>Made at scale by</span><b>BASF (multi-tonne)</b></div>
+      <div class="fact"><span>Surface area</span><b>≈ 500 m² per gram</b></div>
+      <div class="fact"><span>CO₂ uptake</span><b>≈ 2.6 mmol/g at 0.15 bar</b></div>
+      <div class="fact"><span>How it holds CO₂</span><b>Physisorption (dispersion forces)</b></div>
+      <div class="fact"><span>Binding energy</span><b>≈ 39 kJ/mol (weak)</b></div>
+      <div class="fact"><span>Durability</span><b>&gt; 450,000 cycles reported</b></div>
+      <div class="fact"><span>Weak spot</span><b>Water competes above ≈ 40% humidity</b></div>
+      <p class="note">One gram has roughly the surface area of two tennis courts.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>Two ways to grab CO₂: why a weak grip is a feature</h3>
+    <div class="tbl-wrap"><table>
+      <tr><th></th><th>Svante: CALF-20 (solid MOF)</th><th>Brevik: amine solvent (liquid)</th></tr>
+      <tr><td><b>Name</b></td><td>Adsorption: CO₂ sticks <i>onto</i> a surface</td><td>Absorption: CO₂ dissolves <i>into</i> a liquid and reacts</td></tr>
+      <tr><td><b>Chemistry</b></td><td class="mono">CO₂(g) + site ⇌ CO₂·site</td><td class="mono">CO₂ + 2 RNH₂ ⇌ RNHCOO⁻ + RNH₃⁺</td></tr>
+      <tr><td><b>Bond type</b></td><td>Weak physical attraction (no new chemical bond)</td><td>New chemical bond (carbamate)</td></tr>
+      <tr><td><b>Energy of binding</b></td><td>≈ 39 kJ per mol CO₂</td><td>≈ 80–90 kJ per mol CO₂ (typical for MEA)</td></tr>
+      <tr><td><b>To release</b></td><td>Fast steam heating, under a minute per cycle</td><td>Boil solvent in a stripper at ≈ 120 °C</td></tr>
+      <tr><td><b>Main problems</b></td><td>Water competition, cost of new material</td><td>Solvent degrades, oxygen and SOx damage, big towers</td></tr>
+    </table></div>
+    <div class="callout blue">A weaker grip means less heat is needed to let go. That is the whole idea of using a physisorbent: catch selectively, release cheaply.</div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     3. CATCH AND RELEASE: THE ISOTHERM LAB
+     ========================================================= -->
+<section id="isotherm"><div class="wrap">
+  <div class="kicker">Catch cold, release hot</div>
+  <h2>The isotherm lab: how much CO₂ one kilogram can carry</h2>
+  <p class="intro">An adsorption isotherm shows how much gas a material holds at each pressure, at one temperature. The gap between the cold curve (capture) and the hot curve (release) is the <b>working capacity</b>: the CO₂ actually delivered every cycle.</p>
+  <div class="grid-60">
+    <div class="card">
+      <canvas id="isoCanvas" width="640" height="380" aria-label="Adsorption isotherm chart"></canvas>
+      <div class="legend"><span><i style="background:var(--cold)"></i>Capture temperature</span><span><i style="background:var(--hot)"></i>Release temperature</span><span><i style="background:var(--cool)"></i>Working capacity</span></div>
+    </div>
+    <div class="card">
+      <div class="ctrl"><label>Capture temperature <output id="oTa">40 °C</output></label><input type="range" id="iTa" min="20" max="70" value="40"><div class="hint">Cooler filter = stronger grip</div></div>
+      <div class="ctrl"><label>Release (steam) temperature <output id="oTd">130 °C</output></label><input type="range" id="iTd" min="70" max="170" value="130"><div class="hint">Hotter = more CO₂ let go, but more energy</div></div>
+      <div class="ctrl"><label>CO₂ in the flue gas <output id="oY">20%</output></label><input type="range" id="iY" min="3" max="35" value="20"><div class="hint">Cement ≈ 15–25%, gas power ≈ 4%</div></div>
+      <div class="ctrl"><label>Relative humidity of the gas <output id="oRH">25%</output></label><input type="range" id="iRH" min="0" max="80" value="25"><div class="hint">Above ≈ 40%, water starts taking CO₂'s seats</div></div>
+      <div class="readouts">
+        <div class="ro cold"><b id="rQa">–</b><span>mmol/g held at capture</span></div>
+        <div class="ro hot"><b id="rQd">–</b><span>mmol/g left after release</span></div>
+        <div class="ro green"><b id="rWC">–</b><span>mmol/g working capacity</span></div>
+        <div class="ro"><b id="rKg">–</b><span>kg CALF-20 cycled per tonne CO₂</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid2" style="margin-top:18px">
+    <div class="card">
+      <h3>The model in this lab</h3>
+      <div class="chem">q = q<sub>sat</sub> · bP / (1 + bP)<small>Langmuir isotherm: q = CO₂ held (mmol/g), P = CO₂ partial pressure (bar)</small></div>
+      <div class="chem">b(T) = b<sub>ref</sub> · exp[ (ΔH/R) · (1/T − 1/T<sub>ref</sub>) ]<small>Van 't Hoff: the grip weakens as temperature rises. ΔH ≈ 39 kJ/mol</small></div>
+      <p class="note">Calibrated so CALF-20 holds 2.6 mmol/g at 0.15 bar and 20 °C (q<sub>sat</sub> = 4.6 mmol/g). Release assumes the steam dilutes the CO₂ to about 0.3 bar. A teaching model, not Svante's design data.</p>
+    </div>
+    <div class="card">
+      <h3>What the numbers mean</h3>
+      <p id="isoStory" style="margin:0;font-size:15px"></p>
+    </div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     4. THE 12-STEP PROCESS
+     ========================================================= -->
+<section id="process"><div class="wrap">
+  <div class="kicker">From kiln to rock</div>
+  <h2>Svante's full process, all 12 steps</h2>
+  <p class="intro">Click any step, or press play. Each step shows its temperature, pressure, gas mix and the chemistry happening there. Steps marked ★ are where my waste-heat idea connects.</p>
+  <div id="flow" class="flow"></div>
+  <div class="btnrow"><button class="btn" id="procPlay">▶ Play the whole process</button><button class="btn ghost" id="procPrev">← Back</button><button class="btn ghost" id="procNext">Next →</button><span id="procCount" class="note" style="align-self:center"></span></div>
+  <div class="card" id="stepCard"></div>
+</div></section>
+
+<!-- =========================================================
+     5. THE ROTARY ADSORPTION MACHINE
+     ========================================================= -->
+<section id="wheel"><div class="wrap">
+  <div class="kicker">The machine</div>
+  <h2>The rotary adsorption machine (RAM)</h2>
+  <p class="intro">Svante coats CALF-20 onto thin sheets stacked into structured "beds". 48 beds sit in a wheel that turns through fixed zones, so every bed catches, releases and resets about once a minute while the gas flows nonstop.</p>
+  <div class="wheel-wrap">
+    <div class="card">
+      <canvas id="wheelCanvas" width="560" height="560" aria-label="Rotating wheel of 48 filter beds"></canvas>
+      <div class="btnrow"><button class="btn" id="wheelPause">❚❚ Pause</button><span class="note" style="align-self:center">Tap a bed to inspect it</span></div>
+    </div>
+    <div class="card">
+      <div class="ctrl"><label>Cycle time (one full turn) <output id="oCyc">60 s</output></label><input type="range" id="iCyc" min="30" max="180" value="60" step="5"><div class="hint">Svante: about 60 seconds. Faster = more CO₂ per kg of sorbent</div></div>
+      <div class="ctrl"><label>CALF-20 per bed <output id="oBed">40 kg</output></label><input type="range" id="iBed" min="10" max="200" value="40" step="5"><div class="hint">Illustrative machine size</div></div>
+      <div class="zone-key">
+        <div><i style="background:var(--cold)"></i><span><b>Capture zone</b> (≈ half the wheel). Cooled flue gas flows through; CO₂ loading rises.</span></div>
+        <div><i style="background:var(--hot)"></i><span><b>Steam zone</b>. Low-pressure steam heats the bed; CO₂ is pushed out as CO₂ + steam.</span></div>
+        <div><i style="background:var(--cool)"></i><span><b>Conditioning zone</b>. Air cools and dries the bed so it can catch again.</span></div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><b id="wBed">–</b><span id="wBedLbl">Selected bed</span></div>
+        <div class="ro cold"><b id="wLoad">–</b><span>its CO₂ loading (mmol/g)</span></div>
+        <div class="ro hot"><b id="wTemp">–</b><span>its temperature</span></div>
+        <div class="ro green"><b id="wRate">–</b><span>tonnes CO₂ per day, this machine</span></div>
+        <div class="ro gold"><b id="wTot">0 kg</b><span>CO₂ released since you opened the page</span></div>
+        <div class="ro"><b id="wSteam">–</b><span>tonnes of steam per day</span></div>
+      </div>
+      <p class="note">Zone sizes are simplified. Svante's commercial design splits each turn into five zoned steps.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     6. ENERGY, NET CO2 AND MY IMPROVEMENT
+     ========================================================= -->
+<section id="energy"><div class="wrap">
+  <div class="kicker">Energy, net CO₂ and my idea</div>
+  <h2>Where does the steam come from, and does it cancel the benefit?</h2>
+  <p class="intro">Almost all of a capture plant's energy goes into making steam. If that steam comes from burning gas, the plant creates new CO₂ while capturing old CO₂. My improvement: make the steam from heat the cement plant already throws away, and recycle the heat left in the used steam. This calculator asks: <b>how much of the plant's CO₂ can be captured with zero extra fuel?</b></p>
+    <svg class="divider-art" viewBox="0 0 1000 170" role="img" aria-label="Today steam comes from a gas boiler; my idea sends kiln waste heat to make the steam">
+    <rect x="0" y="0" width="1000" height="170" rx="12" fill="#f4f1ea"/>
+    <rect x="40" y="40" width="60" height="110" fill="#a3adb6"/><rect x="58" y="14" width="24" height="28" fill="#8e98a2"/>
+    <text x="70" y="166" text-anchor="middle" class="cy-lbl">Kiln</text>
+    <path d="M100 70 C200 70 230 110 330 110" fill="none" stroke="#d98c0b" stroke-width="4" stroke-dasharray="9 6"/>
+    <g stroke="#d98c0b" stroke-width="2.5" fill="none"><path d="M150 50 q6-8 0-16 q-6-8 0-16"/><path d="M180 56 q6-8 0-16 q-6-8 0-16"/><path d="M210 64 q6-8 0-16 q-6-8 0-16"/></g>
+    <text x="200" y="138" text-anchor="middle" class="cy-lbl" fill="#8a5a06">★ Waste heat ≈ 245–375 °C</text>
+    <rect x="330" y="80" width="140" height="60" rx="10" fill="#fdf3e1" stroke="#d98c0b" stroke-width="2"/>
+    <text x="400" y="106" text-anchor="middle" class="cy-lbl">Steam maker</text><text x="400" y="124" text-anchor="middle" class="cy-tiny" fill="#8a5a06">heat recovery boiler</text>
+    <path d="M470 110 L600 110" stroke="#e0552b" stroke-width="5"/><text x="535" y="100" text-anchor="middle" class="cy-tiny" fill="#a83a18">steam</text>
+    <circle cx="650" cy="110" r="44" fill="#1f6fd1"/><path d="M650 110 L650 66 A44 44 0 0 1 694 110 Z" fill="#e0552b"/><path d="M650 110 L694 110 A44 44 0 0 1 672 148 Z" fill="#0f9a82"/><circle cx="650" cy="110" r="12" fill="#0f1f2e"/>
+    <text x="650" y="40" text-anchor="middle" class="cy-lbl">Svante wheel</text>
+    <path d="M694 120 C760 150 800 150 840 140" fill="none" stroke="#0f9a82" stroke-width="3" stroke-dasharray="6 5"/>
+    <text x="842" y="128" class="cy-lbl" fill="#0b6b5a">★ recycle heat</text><text x="842" y="146" class="cy-tiny" fill="#0b6b5a">from used steam</text>
+    <g opacity=".45"><rect x="820" y="22" width="120" height="48" rx="8" fill="#fff" stroke="#9aa7b4"/><path d="M846 58 q-8-14 4-26 q2 10 8 8 q6 10-2 18z" fill="#e0552b"/><text x="900" y="44" text-anchor="middle" class="cy-tiny" fill="#5b6b7a">Today:</text><text x="900" y="58" text-anchor="middle" class="cy-tiny" fill="#5b6b7a">gas boiler</text><line x1="824" y1="66" x2="936" y2="26" stroke="#c0392b" stroke-width="3"/></g>
+  </svg>
+  <div class="presets" id="presets"></div>
+  <div class="grid2">
+    <div class="card">
+      <h3>The cement plant</h3>
+      <div class="ctrl"><label>Clinker produced <output id="oClk">1.0 Mt/yr</output></label><input type="range" id="eClk" min="0.3" max="3" step="0.1" value="1"></div>
+      <div class="ctrl"><label>CO₂ per tonne of clinker <output id="oEf">0.85 t</output></label><input type="range" id="eEf" min="0.6" max="1" step="0.01" value="0.85"><div class="hint">≈ 0.53 t from limestone + ≈ 0.32 t from fuel</div></div>
+      <div class="ctrl"><label>Target capture rate <output id="oCap">90%</output></label><input type="range" id="eCap" min="10" max="95" value="90"></div>
+      <h3 style="margin-top:18px">The capture plant</h3>
+      <div class="ctrl"><label>Heat needed per tonne CO₂ <output id="oDuty">2.6 GJ</output></label><input type="range" id="eDuty" min="1.5" max="4" step="0.1" value="2.6"><div class="hint">Calculated below from the isotherm lab; Linde's design ≈ 1.22 kg steam per kg CO₂ ≈ 2.6–2.7 GJ/t</div></div>
+      <div class="ctrl"><label>Electricity per tonne CO₂ <output id="oElec">130 kWh</output></label><input type="range" id="eElec" min="60" max="250" step="5" value="130"><div class="hint">Blowers, wheel, compression to ≈ 150 bar</div></div>
+    </div>
+    <div class="card">
+      <h3>Where the heat comes from</h3>
+      <div class="ctrl"><label>Recoverable kiln waste heat <output id="oWH">0.45 GJ/t clinker</output></label><input type="range" id="eWH" min="0" max="1.5" step="0.05" value="0.45"><div class="hint">Pre-heater exhaust ≈ 375 °C, clinker cooler air ≈ 245 °C</div></div>
+      <div class="ctrl"><label>★ Heat recycled from used steam <output id="oRe">0%</output></label><input type="range" id="eRe" min="0" max="40" value="0"><div class="hint">My improvement: reuse heat from the hot CO₂ + steam leaving the wheel (heat pump or vapour recompression)</div></div>
+      <div class="ctrl"><label>Rest of the heat comes from</label>
+        <div class="chips" style="margin:6px 0 0"><button class="chip on" data-src="gas">Natural gas boiler</button><button class="chip" data-src="elec">Electric boiler</button><button class="chip" data-src="bio">Biomass boiler</button></div></div>
+      <div class="ctrl"><label>Grid CO₂ intensity <output id="oGrid">0.71 t/MWh</output></label><input type="range" id="eGrid" min="0" max="1" step="0.01" value="0.71"><div class="hint">India ≈ 0.7, EU average ≈ 0.25, Norway ≈ 0.02</div></div>
+      <div class="ctrl"><label>Steam CALF-20 needs from the isotherm lab</label><div class="hint" id="dutyFromIso"></div><button class="btn ghost" id="useIso" style="margin-top:6px">Use the isotherm lab's value</button></div>
+    </div>
+  </div>
+  <div class="card" style="margin-top:18px">
+    <h3>Heat budget per year</h3>
+    <div class="heatbar" id="heatbar"></div>
+    <div class="legend"><span><i style="background:var(--gold)"></i>Kiln waste heat</span><span><i style="background:var(--cool)"></i>★ Recycled steam heat</span><span><i style="background:var(--hot)"></i>Bought heat (extra fuel or power)</span></div>
+    <div class="readouts">
+      <div class="ro"><b id="eCO2">–</b><span>CO₂ captured (Mt/yr)</span></div>
+      <div class="ro"><b id="eHeat">–</b><span>heat needed (PJ/yr)</span></div>
+      <div class="ro gold"><b id="eCover">–</b><span>covered for free (waste + recycled)</span></div>
+      <div class="ro hot"><b id="eExtra">–</b><span>extra CO₂ made by the capture plant (Mt/yr)</span></div>
+      <div class="ro green"><b id="eNet">–</b><span>net CO₂ avoided (Mt/yr)</span></div>
+      <div class="ro"><b id="eEff">–</b><span>net ÷ captured</span></div>
+    </div>
+    <div class="big-answer"><span>Maximum capture with zero extra fuel (waste heat + recycled heat only)</span><b id="eZero">–</b><span id="eZeroTxt"></span></div>
+    <div id="eVerdict" class="verdict"></div>
+  </div>
+  <div class="callout green"><b>Real-world anchors.</b> Svante's study for Holcim's Portland cement plant found a 20% capture case needed no extra gas, and using kiln heat could cut energy needs by up to 20%. Brevik captures about 50% of its plant's CO₂, a share limited by how much waste heat is available. A newer Svante process paper describes reusing heat normally rejected to cooling for the regeneration step.</div>
+</div></section>
+
+<!-- =========================================================
+     7. COST
+     ========================================================= -->
+<section id="cost"><div class="wrap">
+  <div class="kicker">Money</div>
+  <h2>What does a tonne cost?</h2>
+  <p class="intro">Capture cost per tonne = paying back the plant + energy + running costs, plus transport and storage. Change the assumptions and compare with other ways of capturing CO₂. These are rough teaching estimates, not Svante's prices.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="ctrl"><label>Plant cost per tonne/yr of capacity <output id="oCapex">$600</output></label><input type="range" id="cCapex" min="200" max="1500" step="25" value="600"><div class="hint">Brevik: ≈ €421M for ≈ 400,000 t/yr ≈ €1,050 per t/yr</div></div>
+      <div class="ctrl"><label>Interest rate <output id="oInt">8%</output></label><input type="range" id="cInt" min="3" max="12" step="0.5" value="8"></div>
+      <div class="ctrl"><label>Plant lifetime <output id="oLife">25 years</output></label><input type="range" id="cLife" min="10" max="40" value="25"></div>
+      <div class="ctrl"><label>Price of bought heat <output id="oHeatP">$9/GJ</output></label><input type="range" id="cHeatP" min="2" max="25" step="0.5" value="9"></div>
+      <div class="ctrl"><label>Electricity price <output id="oElP">$80/MWh</output></label><input type="range" id="cElP" min="30" max="200" step="5" value="80"></div>
+      <div class="ctrl"><label>Transport and storage <output id="oTS">$25/t</output></label><input type="range" id="cTS" min="5" max="60" value="25"></div>
+      <p class="note">Bought heat, electricity and net CO₂ are taken live from the energy calculator above.</p>
+    </div>
+    <div class="card">
+      <h3>Cost breakdown, this plant</h3>
+      <div class="heatbar" id="costbar"></div>
+      <div class="legend"><span><i style="background:#506477"></i>Paying back the plant</span><span><i style="background:var(--hot)"></i>Heat</span><span><i style="background:var(--cold)"></i>Electricity</span><span><i style="background:#9aa7b4"></i>Running + sorbent</span><span><i style="background:var(--cool)"></i>Transport + storage</span></div>
+      <div class="readouts">
+        <div class="ro"><b id="cPerT">–</b><span>USD per tonne captured</span></div>
+        <div class="ro green"><b id="cPerNet">–</b><span>USD per tonne net avoided</span></div>
+        <div class="ro"><b id="cYear">–</b><span>USD million per year</span></div>
+      </div>
+      <h3 style="margin-top:18px">Compared with other routes</h3>
+      <div id="costCompare"></div>
+      <p class="note">Ranges: IEA (pure vs. diluted streams), Brevik abatement cost ≈ NOK 1,150/t. Direct air capture is shown as an indicative range because published costs vary widely.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     8. REALITY CHECK
+     ========================================================= -->
+<section id="reality"><div class="wrap">
+  <div class="kicker">Reality check</div>
+  <h2>Does Svante meet my tests?</h2>
+  <p class="intro">In my Learn article I set out what good carbon capture should do. Here is an honest scorecard: what is proven, what is partly there, and what is still a target.</p>
+  <div class="grid-60">
+    <div class="card" id="checks"></div>
+    <div class="card">
+      <h3>Svante in numbers</h3>
+      <div class="fact"><span>Cement pilot (Lafarge, Richmond BC)</span><b>≈ 1 t/day, 10,000+ hours</b></div>
+      <div class="fact"><span>Oil-site pilot (Lashburn, SK)</span><b>30 t/day reached Jan 2020</b></div>
+      <div class="fact"><span>Filter gigafactory (Burnaby)</span><b>Filters for up to 10 Mt/yr</b></div>
+      <div class="fact"><span>Cycle time</span><b>≈ 60 seconds</b></div>
+      <div class="fact"><span>Capture rate</span><b>Up to ≈ 95%</b></div>
+      <div class="fact"><span>Microsoft removal deal</span><b>626,000 t (North Star)</b></div>
+      <div class="fact"><span>Also supplies</span><b>Climeworks direct air capture</b></div>
+      <div class="callout" style="margin-bottom:0">10 Mt/yr is the capacity of <b>filters the factory can make</b>, not CO₂ captured today. Real captured tonnes are still at pilot scale.</div>
+    </div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     9. AFTER CAPTURE
+     ========================================================= -->
+<section id="after"><div class="wrap">
+  <div class="kicker">After capture</div>
+  <h2>Where the CO₂ goes decides whether it counts</h2>
+  <p class="intro">Capturing CO₂ only helps the climate if it stays out of the air. The destination matters as much as the machine.</p>
+  <div class="grid3" id="fates"></div>
+  <div class="card" style="margin-top:18px">
+    <h3>Why storage works: supercritical CO₂</h3>
+    <p style="margin:0 0 8px">Above 31.1 °C and 73.8 bar, CO₂ becomes a supercritical fluid: dense like a liquid, flowing like a gas. Deeper than about 800 m underground, natural heat and pressure keep it that way, so a lot fits in the tiny spaces of porous rock. Over time it gets locked in more tightly:</p>
+    <div class="chem">CO₂ + H₂O ⇌ H₂CO₃ ⇌ H⁺ + HCO₃⁻<small>Dissolution trapping: CO₂ dissolves in salty water in the rock</small></div>
+    <div class="chem">Ca²⁺ + CO₃²⁻ → CaCO₃ (s)<small>Mineral trapping: over centuries some CO₂ turns back into stone, the same mineral the kiln started with</small></div>
+  </div>
+</div></section>
+
+<!-- =========================================================
+     10. GLOSSARY, ASSUMPTIONS, SOURCES
+     ========================================================= -->
+<section id="sources"><div class="wrap">
+  <div class="kicker">Words, assumptions and sources</div>
+  <h2>Glossary</h2>
+  <div class="card"><dl class="gloss" id="gloss"></dl></div>
+  <h2 style="margin-top:30px">What this simulator simplifies</h2>
+  <div class="card"><ul style="margin:0;padding-left:20px;font-size:14.5px;color:var(--muted)">
+    <li>The isotherm uses a single-site Langmuir model calibrated to one published point; real CALF-20 behaviour is more complex.</li>
+    <li>The humidity penalty is an illustrative curve based on the reported ≈ 40% threshold, not measured data.</li>
+    <li>Gas compositions and temperatures are typical values from public design studies, not one specific plant.</li>
+    <li>Heat duty adds heat of adsorption, heating the filter and a thin support (≈ 30% extra mass), and 5% losses. Real beds may not heat uniformly; Svante's real numbers are confidential.</li>
+    <li>Costs are rough teaching estimates. Real costs depend on site, financing and policy.</li>
+    <li>Illustrations are simplified drawings made for this page, not to scale.</li>
+  </ul></div>
+  <h2 style="margin-top:30px">Sources</h2>
+  <div class="card"><ol class="src" id="srcList"></ol></div>
+</div></section>
+
+<footer><div class="wrap">
+  Built by <b style="color:#fff">Hana Obaid</b> · Learn → <b style="color:#fff">Build</b> → Iterate → Create<br>
+  An independent student project. Not affiliated with or endorsed by Svante.
+</div></footer>
+
+<script>
+/* =============================================================
+   A. SOURCES  (every number on the page points back to one of these)
+   ============================================================= */
+const SRC = {
+  gcb:   {t:'Global Carbon Budget 2025 (Carbon Brief analysis)', u:'https://www.carbonbrief.org/analysis-fossil-fuel-co2-emissions-to-set-new-record-in-2025-as-land-sink-recovers/'},
+  iea:   {t:'IEA: CCUS projects around the world are reaching new milestones (2025)', u:'https://iea.org/commentaries/ccus-projects-around-the-world-are-reaching-new-milestones'},
+  ieac:  {t:'IEA: Is carbon capture too expensive?', u:'https://www.iea.org/commentaries/is-carbon-capture-too-expensive'},
+  wri:   {t:'WRI: Laying the foundation for cement and concrete decarbonization', u:'https://www.wri.org/update/laying-foundation-cement-and-concrete-decarbonization'},
+  tse:   {t:'Thunder Said Energy: CO2 concentrations in industrial exhaust streams', u:'https://thundersaidenergy.com/downloads/co2-concentrations-in-industrial-exhaust-streams/'},
+  netl:  {t:'Svante / NETL project review: cement capture pilot and Portland study (2023)', u:'https://netl.doe.gov/sites/default/files/netl-file/23CLD_Claessen.pdf'},
+  osti:  {t:'Linde + Svante front-end engineering design report (OSTI)', u:'https://www.osti.gov/servlets/purl/2279036'},
+  era:   {t:'Emissions Reduction Alberta: VeloxoTherm final report', u:'https://www.eralberta.ca/wp-content/uploads/2025/05/ERA-H110061-Non-Confidential-Final-Report_REV-1-final.pdf'},
+  sv:    {t:'Svante: carbon capture technology', u:'https://www.svanteinc.com/carbon-capture-technology/'},
+  acs:   {t:'Simulation and optimization of a rotary adsorption process (Ind. Eng. Chem. Res.)', u:'https://pubs.acs.org/iecred/article/64/24/12131/3812801/Simulation-and-Optimization-of-a-Rotary'},
+  brevik:{t:'Global CCS Institute: Brevik CCS facility profile', u:'https://www.globalccsinstitute.com/wp-content/uploads/2026/05/Brevik-CCS-Facility-Profile.pdf'},
+  calfsci:{t:'Lin et al., "A scalable metal-organic framework as a durable physisorbent for CO2 capture", Science 374, 1464 (2021)', u:'https://doi.org/10.1126/science.abi7281'},
+  calfrev:{t:'Advances in chemistry of CALF-20 (Chem. Commun., 2025)', u:'https://pubs.rsc.org/en/content/articlehtml/2025/cc/d4cc05744a'},
+  calfh2:{t:'CALF-20 structure and ≈500 m²/g surface area (CrystEngComm, 2024)', u:'https://pubs.rsc.org/en/content/articlepdf/2024/ce/d4ce00861h'},
+  water: {t:'Water competition limits CALF-20 above ≈40% RH (Northwestern study)', u:'https://par.nsf.gov/servlets/purl/10528471'},
+  nobel: {t:'Nobel Prize in Chemistry 2025: metal-organic frameworks', u:'https://www.nobelprize.org/prizes/chemistry/2025/popular-information/'},
+  ieaghg:{t:'Svante CALF-20 process paper, IEAGHG conference (cement pilot, waste-heat reuse)', u:'https://airdrive.eventsair.com/eventsairwesteuprod/production-ieaghg-public/031e0865583b4c77be137fb9d7e52af3'},
+  lash:  {t:'Svante: VeloxoTherm 30 t/day project final report (Husky, Lashburn)', u:'https://carbonstorage.io/media/project_files/VeloxoTherm_CO2_Capture_Project_Final_Report_-_Husky_30_tpd.pdf'},
+  eraP:  {t:'ERA project page: VeloxoTherm carbon capture (funding, gigafactory)', u:'https://www.eralberta.ca/?p=16909'},
+  msft:  {t:'Svante + Meadow Lake Tribal Council: Microsoft carbon removal agreement', u:'https://www.businesswire.com/news/home/20250116961790/en'},
+  dacnetl:{t:'NETL project review: DAC with structured adsorbents (Svante filter generations)', u:'https://netl.doe.gov/sites/default/files/netl-file/23CM_CDR29_Fagundo.pdf'},
+  cwgen3:{t:'Climeworks: real-world testing proves Gen 3 efficiency leap with Svante\'s structure', u:'https://climeworks.com/press-release/real-world-testing-proves-gen3-efficiency-leap-with-svantes-structure'},
+  cwsup: {t:'Climeworks and Svante collaborate in development and supply for direct air capture', u:'https://climeworks.com/press-release/climeworks-collaborates-with-svante'},
+  mmm:   {t:'3M and Svante joint development agreement for DAC products (2023)', u:'https://news.3m.com/2023-05-16-3M-and-Svante-announce-joint-development-agreement-to-develop-and-produce-carbon-dioxide-removal-products'}
+};
+const ORDER = Object.keys(SRC);
+const ref = k => `<a href="${SRC[k].u}" target="_blank" rel="noopener">[${ORDER.indexOf(k)+1}]</a>`;
+
+/* =============================================================
+   B. CHEMISTRY AND PHYSICS MODELS
+   ============================================================= */
+const R = 8.314;                 // gas constant, J/(mol·K)
+const MW_CO2 = 44.01;            // g/mol
+const MOL_PER_T = 1e6/MW_CO2;    // ≈ 22,722 mol CO2 in one tonne
+const ISO = {qsat:4.6, bref:1.3/0.15, Tref:293.15, dH:39000, Pdes:0.3, Ptot:1.05};
+
+// Langmuir + van 't Hoff: CO2 held (mmol/g) at partial pressure P (bar) and T (°C)
+function bT(Tc){ const T=Tc+273.15; return ISO.bref*Math.exp(ISO.dH/R*(1/T-1/ISO.Tref)); }
+function qCO2(P,Tc){ const b=bT(Tc); return ISO.qsat*b*P/(1+b*P); }
+// Illustrative humidity penalty (CALF-20 loses capacity above ≈40% RH)
+function rhFactor(rh){ return rh<=40 ? 1-0.15*(rh/40) : Math.max(0.05, 0.85-(rh-40)/40*0.8); }
+// Minimum separation work for complete CO2 removal from a mixture with fraction y
+function wmin(y,Tc=40){ const T=Tc+273.15; if(y>=0.9999) return 0; return -R*T*(Math.log(y)+((1-y)/y)*Math.log(1-y)); }
+
+// Live state shared by sections 3, 5 and 6
+const S = {Ta:40, Td:130, y:0.20, rh:25, qa:0, qd:0, wc:0, duty:2.6};
+function updateIso(){
+  const f=rhFactor(S.rh);
+  S.qa=qCO2(S.y*ISO.Ptot,S.Ta)*f;
+  S.qd=qCO2(ISO.Pdes,S.Td)*f;
+  S.wc=Math.max(0.01,S.qa-S.qd);
+  // Heat duty per tonne CO2 (GJ): heat of desorption + heating sorbent and support + 5% losses
+  const kgSorb=MOL_PER_T/S.wc;                      // kg sorbent cycled per tonne CO2
+  const qDes=ISO.dH*MOL_PER_T/1e9;                  // GJ
+  const qSens=kgSorb*(1+0.3)*0.9*(S.Td-S.Ta)/1e6;   // GJ: sorbent + thin laminate support (≈30% extra mass), cp ≈ 0.9 kJ/kg·K
+  S.duty=(qDes+qSens)*1.05;
+  S.kgSorb=kgSorb; S.qDes=qDes; S.qSens=qSens;
+}
+
+/* =============================================================
+   C. SECTION 1: CONCENTRATION PROBLEM
+   ============================================================= */
+const SOURCES=[
+  {id:'eth', name:'Ethanol plant', y:0.99, cat:'easy', note:'Fermentation gives almost pure CO₂. Just dry and compress it. This is why ethanol plants are some of the first capture projects.'},
+  {id:'ngp', name:'Natural gas processing', y:0.65, cat:'easy', note:'CO₂ must be removed from raw gas anyway to sell the gas, so capture is part of normal operations. 42 Mt of today\'s 68 Mt operating capture comes from gas processing and LNG.'},
+  {id:'stl', name:'Steel blast furnace', y:0.25, cat:'important', note:'Large, concentrated point sources, but the gas also contains carbon monoxide and dust. Important carbon with no easy alternative.'},
+  {id:'cem', name:'Cement kiln', y:0.20, cat:'important', note:'Svante\'s target. About 60% of this CO₂ comes from limestone (CaCO₃ → CaO + CO₂), so clean fuel alone can never fix cement.'},
+  {id:'coal', name:'Coal power plant', y:0.13, cat:'important', note:'Diluted and enormous. Often cheaper to replace with renewables than to capture.'},
+  {id:'gas', name:'Gas power plant', y:0.04, cat:'important', note:'Only about 4% CO₂, so huge gas volumes per tonne captured.'},
+  {id:'air', name:'Open air', y:0.00042, cat:'hardest', note:'About 420 ppm. Direct air capture must move millions of cubic metres of air for each tonne, the extreme end of the concentration problem.'}
+];
+let curSrc='cem';
+function fmt(n,d=0){ return n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function renderCbars(){
+  const el=document.getElementById('cbars'); el.innerHTML='';
+  const lmin=Math.log10(0.0003), lmax=0;
+  SOURCES.forEach(s=>{
+    const w=(Math.log10(s.y)-lmin)/(lmax-lmin)*100;
+    const col=s.cat==='easy'?'#8fa3b5':s.cat==='important'?'var(--hot)':'#8a5cc4';
+    const row=document.createElement('div');
+    row.className='cbar'+(s.id===curSrc?' sel':'');
+    row.innerHTML=`<span class="name">${s.name}</span><div class="track"><div class="fill" style="width:${w}%;background:${col}"></div></div><span class="val">${s.y<0.01?(s.y*100).toFixed(2):Math.round(s.y*100)}%</span>`;
+    row.onclick=()=>{curSrc=s.id;renderCbars();showSrc();};
+    el.appendChild(row);
+  });
+}
+function showSrc(){
+  const s=SOURCES.find(x=>x.id===curSrc);
+  document.getElementById('srcName').textContent=s.name;
+  const lab={easy:'Easy carbon',important:'Important carbon',hardest:'Hardest: direct air capture'}[s.cat];
+  document.getElementById('srcPill').innerHTML=`<span class="pill ${s.cat}">${lab}</span>`;
+  document.getElementById('roConc').textContent=s.y<0.01?(s.y*100).toFixed(2)+'%':Math.round(s.y*100)+'%';
+  const vol=MOL_PER_T*0.022414/s.y;   // Nm³ of gas containing one tonne of CO2
+  document.getElementById('roVol').textContent=vol>1e5?(vol/1e6).toFixed(1)+' million':fmt(vol);
+  const w=wmin(s.y);
+  document.getElementById('roWmin').textContent=(w/1000).toFixed(w<1000?2:1);
+  document.getElementById('roWminT').textContent=(w*MOL_PER_T/1e9).toFixed(3);
+  document.getElementById('srcNote').textContent=s.note;
+}
+
+/* =============================================================
+   D. SECTION 2: MOLECULE ANIMATION INSIDE CALF-20
+   ============================================================= */
+function hiDPI(c,w,h){ c.width=w*2; c.height=h*2; const x=c.getContext('2d'); x.setTransform(2,0,0,2,0,0); return x; }
+const mol={T:40, parts:[], sites:[], ctx:null, W:640, H:360};
+function initMol(){
+  const c=document.getElementById('molCanvas'); mol.ctx=hiDPI(c,mol.W,mol.H);
+  // framework: zinc nodes on a grid; adsorption sites sit inside each pore next to the walls
+  mol.nodes=[];
+  for(let i=0;i<7;i++)for(let j=0;j<4;j++) mol.nodes.push({x:60+i*87,y:60+j*80});
+  mol.sites=[];
+  for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+    const cx=60+i*87+43.5, cy=60+j*80+40;
+    mol.sites.push({x:cx-20,y:cy-14,occ:null},{x:cx+20,y:cy+14,occ:null});
+  }
+  const types=[['co2',22],['n2',22],['o2',5],['h2o',4]];
+  types.forEach(([t,n])=>{for(let k=0;k<n;k++)mol.parts.push(newPart(t,true));});
+  requestAnimationFrame(stepMol);
+}
+function newPart(type,anywhere){
+  return {type, x:anywhere?Math.random()*mol.W:-10, y:20+Math.random()*(mol.H-40), vx:0.6+Math.random()*0.8, vy:(Math.random()-0.5)*1.2, stuck:null, a:Math.random()*6.28};
+}
+function drawMolecule(ctx,p){
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.a);
+  if(p.type==='co2'){ ctx.fillStyle='#d9534f'; ctx.beginPath();ctx.arc(-7,0,4,0,7);ctx.arc(7,0,4,0,7);ctx.fill(); ctx.fillStyle='#2a2f35';ctx.beginPath();ctx.arc(0,0,4.6,0,7);ctx.fill(); }
+  else if(p.type==='n2'){ ctx.fillStyle='#7fb2e6'; ctx.beginPath();ctx.arc(-3.5,0,4,0,7);ctx.arc(3.5,0,4,0,7);ctx.fill(); }
+  else if(p.type==='o2'){ ctx.fillStyle='#e46f6f'; ctx.beginPath();ctx.arc(-3.5,0,4,0,7);ctx.arc(3.5,0,4,0,7);ctx.fill(); }
+  else { ctx.fillStyle='#2d8ad8'; ctx.beginPath();ctx.arc(0,0,4.6,0,7);ctx.fill(); ctx.fillStyle='#cfe3f7';ctx.beginPath();ctx.arc(-5,4,2.4,0,7);ctx.arc(5,4,2.4,0,7);ctx.fill(); }
+  ctx.restore();
+}
+function stepMol(){
+  const ctx=mol.ctx, W=mol.W, H=mol.H, T=mol.T;
+  const hot=(T-20)/140;  // 0..1
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle=`rgb(${Math.round(232+hot*20)},${Math.round(241-hot*20)},${Math.round(251-hot*40)})`; ctx.fillRect(0,0,W,H);
+  // framework linkers (triazolate / oxalate) and zinc nodes
+  ctx.strokeStyle='#b8c3cd'; ctx.lineWidth=3;
+  mol.nodes.forEach(n=>{ ctx.beginPath(); if(n.x+87<W)ctx.moveTo(n.x,n.y),ctx.lineTo(n.x+87,n.y); if(n.y+80<H)ctx.moveTo(n.x,n.y),ctx.lineTo(n.x,n.y+80); ctx.stroke(); });
+  mol.nodes.forEach(n=>{ ctx.fillStyle='#9aa7b4'; ctx.beginPath(); ctx.arc(n.x,n.y,7,0,7); ctx.fill(); ctx.fillStyle='#fff'; ctx.font='600 7px system-ui'; ctx.textAlign='center'; ctx.fillText('Zn',n.x,n.y+2.5); });
+  // empty sites
+  mol.sites.forEach(s=>{ if(!s.occ){ ctx.strokeStyle='rgba(31,111,209,.35)'; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.arc(s.x,s.y,8,0,7); ctx.stroke(); ctx.setLineDash([]);} });
+  // target fraction of filled sites from the isotherm at 20% CO2
+  const theta=qCO2(0.2*ISO.Ptot,T)/ISO.qsat;
+  const target=Math.round(theta*mol.sites.length);
+  let stuck=mol.sites.filter(s=>s.occ).length;
+  const speed=0.6+hot*2.2;
+  mol.parts.forEach(p=>{
+    if(p.stuck){ p.x=p.stuck.x+Math.sin(Date.now()/120+p.a)*(0.6+hot*2); p.y=p.stuck.y; p.a+=0.01*(1+hot*5); return; }
+    p.x+=p.vx*speed; p.y+=p.vy*speed; p.a+=0.03*speed;
+    if(p.y<10||p.y>H-10) p.vy*=-1;
+    if(p.x>W+10){ Object.assign(p,newPart(p.type,false)); }
+    if(p.type==='co2' && stuck<target){
+      const s=mol.sites.find(s=>!s.occ && Math.hypot(s.x-p.x,s.y-p.y)<24);
+      if(s){ s.occ=p; p.stuck=s; stuck++; }
+    }
+  });
+  // too many held for this temperature: release some (desorption)
+  if(stuck>target && Math.random()<0.25){
+    const held=mol.sites.filter(s=>s.occ); const s=held[Math.floor(Math.random()*held.length)];
+    const p=s.occ; s.occ=null; p.stuck=null; p.vx=1+Math.random(); p.vy=(Math.random()-0.5)*2; stuck--;
+  }
+  mol.parts.forEach(p=>drawMolecule(ctx,p));
+  ctx.fillStyle='rgba(15,31,46,.75)'; ctx.font='600 13px system-ui'; ctx.textAlign='left';
+  ctx.fillText(T>=100?'Steam heating: CO₂ shaken loose →':'Flue gas flowing →',12,18);
+  document.getElementById('molStuck').textContent=stuck+' / '+mol.sites.length;
+  document.getElementById('molTheta').textContent=Math.round(theta*100)+'%';
+  requestAnimationFrame(stepMol);
+}
+function setMolT(v){ mol.T=+v; document.getElementById('molT').value=v; document.getElementById('molTout').textContent=v+' °C'; }
+
+/* =============================================================
+   E. SECTION 3: ISOTHERM LAB
+   ============================================================= */
+let isoCtx;
+function drawIso(){
+  const ctx=isoCtx, W=640, H=380, L=58, Rr=20, T=20, B=46;
+  const pw=W-L-Rr, ph=H-T-B, Pmax=1.0, Qmax=5;
+  const X=p=>L+p/Pmax*pw, Y=q=>T+ph-q/Qmax*ph;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#dfe6ec'; ctx.lineWidth=1; ctx.fillStyle='#5b6b7a'; ctx.font='12px system-ui'; ctx.textAlign='center';
+  for(let p=0;p<=1.0001;p+=0.2){ ctx.beginPath(); ctx.moveTo(X(p),T); ctx.lineTo(X(p),T+ph); ctx.stroke(); ctx.fillText(p.toFixed(1),X(p),T+ph+18); }
+  ctx.textAlign='right';
+  for(let q=0;q<=5;q++){ ctx.beginPath(); ctx.moveTo(L,Y(q)); ctx.lineTo(L+pw,Y(q)); ctx.stroke(); ctx.fillText(q,L-8,Y(q)+4); }
+  ctx.textAlign='center'; ctx.fillStyle='#1d2b38'; ctx.font='600 12.5px system-ui';
+  ctx.fillText('CO₂ partial pressure (bar)',L+pw/2,H-8);
+  ctx.save(); ctx.translate(16,T+ph/2); ctx.rotate(-Math.PI/2); ctx.fillText('CO₂ held (mmol per gram)',0,0); ctx.restore();
+  const f=rhFactor(S.rh);
+  const curve=(Tc,col)=>{ ctx.strokeStyle=col; ctx.lineWidth=3; ctx.beginPath(); for(let i=0;i<=100;i++){const p=i/100*Pmax; const q=qCO2(p,Tc)*f; i?ctx.lineTo(X(p),Y(q)):ctx.moveTo(X(p),Y(q));} ctx.stroke(); };
+  curve(S.Ta,'#1f6fd1'); curve(S.Td,'#e0552b');
+  const pa=S.y*ISO.Ptot, pd=ISO.Pdes;
+  // working capacity bracket
+  ctx.strokeStyle='#0f9a82'; ctx.lineWidth=2; ctx.setLineDash([5,4]);
+  ctx.beginPath(); ctx.moveTo(X(pa),Y(S.qa)); ctx.lineTo(X(pd)+0.01,Y(S.qa)); ctx.stroke();
+  ctx.setLineDash([]); ctx.lineWidth=4; ctx.beginPath(); ctx.moveTo(X(pd),Y(S.qa)); ctx.lineTo(X(pd),Y(S.qd)); ctx.stroke();
+  const dot=(x,y,col,t,dx)=>{ ctx.fillStyle=col; ctx.beginPath(); ctx.arc(x,y,6,0,7); ctx.fill(); ctx.font='600 12px system-ui'; ctx.textAlign=dx>0?'left':'right'; ctx.fillText(t,x+dx,y-8); };
+  dot(X(pa),Y(S.qa),'#1f6fd1','A: capture',-10);
+  dot(X(pd),Y(S.qd),'#e0552b','D: after steam',10);
+  ctx.fillStyle='#0f9a82'; ctx.font='700 12.5px system-ui'; ctx.textAlign='left';
+  ctx.fillText('Working capacity '+S.wc.toFixed(2),X(pd)+10,(Y(S.qa)+Y(S.qd))/2+4);
+}
+function onIso(){
+  S.Ta=+iTa.value; S.Td=+iTd.value; S.y=+iY.value/100; S.rh=+iRH.value;
+  if(S.Td<=S.Ta+20){ S.Td=S.Ta+20; iTd.value=S.Td; }
+  oTa.textContent=S.Ta+' °C'; oTd.textContent=S.Td+' °C'; oY.textContent=Math.round(S.y*100)+'%'; oRH.textContent=S.rh+'%';
+  updateIso(); drawIso();
+  rQa.textContent=S.qa.toFixed(2); rQd.textContent=S.qd.toFixed(2); rWC.textContent=S.wc.toFixed(2); rKg.textContent=fmt(S.kgSorb);
+  const steamKg=S.duty/2.2;
+  isoStory.innerHTML=`At <b>${S.Ta} °C</b> with <b>${Math.round(S.y*100)}% CO₂</b>, each gram of CALF-20 holds <b>${S.qa.toFixed(2)} mmol</b> of CO₂. Steam at <b>${S.Td} °C</b> drives that down to <b>${S.qd.toFixed(2)} mmol</b>, so every cycle delivers <b>${S.wc.toFixed(2)} mmol/g</b>. To release one tonne of CO₂ the plant must cycle about <b>${fmt(S.kgSorb)} kg</b> of sorbent.<br><br>`+
+    `Heat needed per tonne: <b>${S.qDes.toFixed(2)} GJ</b> to break the CO₂–MOF attraction + <b>${S.qSens.toFixed(2)} GJ</b> to heat the filter and its support + 5% losses = <b>${S.duty.toFixed(2)} GJ</b>, or about <b>${steamKg.toFixed(2)} kg of steam per kg of CO₂</b> (Linde's design: 1.22).`+
+    (S.rh>40?`<br><br><span style="color:var(--hot)"><b>Humidity warning:</b> at ${S.rh}% RH water takes over CO₂ sites. This is why the gas is cooled and scrubbed first.</span>`:'');
+  dutyFromIso.textContent=`With your isotherm settings: ${S.duty.toFixed(2)} GJ per tonne CO₂.`;
+  if(window.W) wheelRates();
+}
+
+/* =============================================================
+   F. SECTION 4: THE 12 STEPS
+   ============================================================= */
+const GROUPS=[{id:'before',t:'Before the machine'},{id:'inside',t:'Inside the wheel'},{id:'after',t:'After the wheel'}];
+const STEPS=[
+ {g:'before',name:'Kiln smoke',title:'1 · Cement kiln smoke',star:true,T:'≈ 375 °C',P:'≈ 1 atm',lab:'Flue gas leaving the pre-heater (wet, typical)',
+  comp:{co2:20,n2:61,o2:8,h2o:10.5,oth:0.5},
+  chem:[['CaCO₃ → CaO + CO₂   ΔH ≈ +178 kJ/mol','Calcination: limestone splits into lime and CO₂ at ≈ 900 °C. About 0.53 t CO₂ per tonne of clinker.'],['CH₄ + 2 O₂ → CO₂ + 2 H₂O','Burning fuel (gas, coal or petcoke) to heat the kiln to ≈ 1,450 °C']],
+  what:'Fuel burns and limestone breaks down inside the kiln. The hot gas leaving the top is mostly nitrogen, with CO₂, water vapour, oxygen and traces of SO₂, NOx and dust.',
+  why:'This is the important carbon. About 60% of cement\'s CO₂ comes from the rock itself, so no clean fuel can remove it. Only capture can.',
+  figs:[['Cement and blast furnace exhaust is 10–40% CO₂','tse'],['About 60% of cement emissions come from the chemical reaction','wri']],
+  heat:'Waste heat source: pre-heater exhaust leaves at about 375 °C and clinker cooler air at about 245 °C (Svante\'s Portland study).',heatSrc:'netl'},
+ {g:'before',name:'Heat recovery',title:'2 · Recover heat from the hot gas',star:true,T:'375 → ≈ 150 °C',P:'≈ 1 atm',lab:'Same gas, cooler',
+  comp:{co2:20,n2:61,o2:8,h2o:10.5,oth:0.5},
+  chem:[['Q = ṁ · cₚ · ΔT','Heat recovered = gas flow × heat capacity × temperature drop. Hot gas → heat exchanger → useful heat.']],
+  what:'Before cleaning, the hot gas passes through a heat exchanger. In Svante\'s design this recovered heat warms air used later to condition the filters.',
+  why:'The gas must be cool before capture anyway. Throwing this heat away wastes energy that could help make steam.',
+  figs:[['Recovered heat warms the conditioning air (Linde design)','osti'],['Using kiln heat could cut energy needs by up to 20% (Portland study)','netl']],
+  heat:'My improvement: send much more of this heat to make the regeneration steam for step 7, so no gas needs to be burned.',heatSrc:'netl'},
+ {g:'before',name:'Cool & scrub',title:'3 · Cool and scrub (direct contact cooler)',T:'≈ 30–35 °C',P:'≈ 1 atm',lab:'After cooling: much of the water has condensed out',
+  comp:{co2:21.2,n2:65.6,o2:8.6,h2o:4.5,oth:0.1},
+  chem:[['SO₂ + 2 NaOH → Na₂SO₃ + H₂O','Caustic scrubbing removes acid SO₂'],['H₂O(g) → H₂O(l)   ΔH = −44 kJ/mol','Cooling makes water vapour condense, so the gas gets drier']],
+  what:'The gas meets a spray of cold water. It cools down, water vapour condenses out, and sulfur oxides and dust are washed away. At the Richmond cement pilot, cooling, SOx removal and particle removal happened in one scrubber.',
+  why:'Cool gas lets CALF-20 hold far more CO₂ (see the isotherm lab), and drier gas protects it from water competition. Acid gases could damage the sorbent over time.',
+  figs:[['Richmond pilot: feed cooling, SOx and particle removal in one scrubber','netl'],['Cooler plus capture removed about 50% of SOx (Linde design)','osti']]},
+ {g:'before',name:'Guard bed',title:'4 · Guard bed',T:'≈ 35 °C',P:'≈ 1 atm',lab:'Polished "pre-conditioned feed"',
+  comp:{co2:21.2,n2:65.7,o2:8.6,h2o:4.5,oth:0.02},
+  chem:[['Traces (SOx, NOx, dust) → held on a sacrificial layer','A cheap protective bed catches what the scrubber missed']],
+  what:'A protective layer removes remaining traces before the gas reaches the capture filters. Svante calls the clean gas leaving it "pre-conditioned feed".',
+  why:'It protects the CALF-20 filters, the expensive heart of the machine, so they last for hundreds of thousands of cycles.',
+  figs:[['Guard bed produces "pre-conditioned feed" (Richmond pilot)','netl']]},
+ {g:'before',name:'Blower',title:'5 · Blower pushes the gas in',T:'≈ 35–40 °C',P:'+ a few kPa',lab:'Gas pushed into the wheel',
+  comp:{co2:21.2,n2:65.7,o2:8.6,h2o:4.5,oth:0.02},
+  chem:[['W = V̇ · ΔP','Fan power = volume of gas per second × pressure rise. More gas per tonne → more power.']],
+  what:'A large fan pushes the cleaned gas through the capture machine. Inlet vanes control the flow.',
+  why:'At 20% CO₂ the blower must move roughly 2,500 m³ of gas for every tonne of CO₂. This is where the concentration problem costs electricity.',
+  figs:[['Flue gas blowers with inlet guide vanes (Linde design)','osti']]},
+ {g:'inside',name:'Capture',title:'6 · Capture: CO₂ sticks to CALF-20',T:'≈ 40 °C',P:'≈ 1 atm',lab:'Gas leaving to the stack (CO₂ removed)',
+  comp:{co2:0.4,n2:82.9,o2:10.9,h2o:5.78,oth:0.02},
+  chem:[['CO₂(g) + site ⇌ CO₂·site   ΔH ≈ −39 kJ/mol','Physisorption: CO₂ is held by dispersion forces in the pores. It releases heat, so the bed warms slightly.']],
+  what:'The gas flows through thin structured sheets coated with CALF-20. CO₂ molecules stick in the pores; nitrogen, oxygen and most water pass straight through and leave via the stack.',
+  why:'This is the actual separation, the answer to the concentration problem. CALF-20 strongly prefers CO₂ over N₂.',
+  figs:[['48 beds in one machine (Alberta pilot)','era'],['Stack gas about 0.4% CO₂ (Linde design)','osti'],['Captures up to 95% of the CO₂','sv']]},
+ {g:'inside',name:'Steam release',title:'7 · Release with steam (regeneration)',star:true,T:'Steam ≈ 130–170 °C',P:'≈ 1 atm',lab:'Leaving the bed: CO₂ + steam',
+  comp:{co2:47,n2:2.5,o2:0.5,h2o:50,oth:0},
+  chem:[['CO₂·site + heat → CO₂(g) + site   ΔH ≈ +39 kJ/mol','Desorption: heat breaks the weak grip'],['H₂O(g) → H₂O(l)   releases ≈ 2,260 kJ per kg','Steam condensing on the cool bed dumps its latent heat right where it is needed, in seconds']],
+  what:'The wheel turns full beds into the steam zone. Low-pressure steam flows through, heats the bed, pushes CO₂ off the pores and sweeps it out as a CO₂ + steam stream.',
+  why:'Steam heats fast, sweeps CO₂ out, and is easy to remove later by condensing. But making it is the plant\'s biggest energy cost.',
+  figs:[['Steam at 170 °C; 1.22 kg steam per kg CO₂ (Linde design)','osti'],['Nearly 99% of energy use is steam generation (simulation study)','acs']],
+  heat:'Today this steam usually comes from gas-fired boilers, which make new CO₂. My improvement: make it from the kiln\'s waste heat (steps 1–2) and recycle heat from the used steam.',heatSrc:'osti'},
+ {g:'inside',name:'Condition & cool',title:'8 · Condition and cool the beds',T:'→ ≈ 40 °C',P:'≈ 1 atm',lab:'Conditioning air',
+  comp:{co2:0.04,n2:78,o2:21,h2o:0.96,oth:0},
+  chem:[['Q = m · cₚ · (T_hot − T_cold)','Heat removed from the bed and its support'],['H₂O(ads) → H₂O(g)','Leftover water evaporates off the sorbent']],
+  what:'Air cools and dries the hot, wet beds, then the wheel carries them back into the capture zone.',
+  why:'A hot filter barely holds CO₂ (compare the red and blue curves in the isotherm lab). Cooling is what lets the cycle repeat every minute.',
+  figs:[['Conditioning step after regeneration (Alberta pilot)','era'],['5-step zoned cycle, conditioning uses air (Linde design)','osti']]},
+ {g:'after',name:'Cool & drain',title:'9 · Cool the CO₂, drain the water',T:'62 → ≈ 30 °C',P:'≈ 0 kPag',lab:'After condensing the steam',
+  comp:{co2:93,n2:1.6,o2:0.4,h2o:5,oth:0},
+  chem:[['H₂O(g) → H₂O(l)','Steam turns back into liquid water and drains away; CO₂ stays a gas']],
+  what:'The product leaves the wheel warm and at about normal pressure. A cooler condenses the steam into water, which is drained off.',
+  why:'This is the trick that makes steam so useful: unlike hot air or nitrogen, it can be removed completely just by cooling, leaving concentrated CO₂.',
+  figs:[['Product leaves the wheel at about 62 °C, 0 kPag (Linde design)','osti']]},
+ {g:'after',name:'Compress & dry',title:'10 · Compress and dry',T:'≈ 30–40 °C',P:'≈ 30–40 bar',lab:'Dry, compressed CO₂',
+  comp:{co2:97.5,n2:2,o2:0.5,h2o:0.005,oth:0},
+  chem:[['CO₂ + H₂O ⇌ H₂CO₃ (carbonic acid)','Why drying matters: wet CO₂ makes acid that corrodes steel pipes']],
+  what:'Multi-stage compressors squeeze the CO₂ and more water drops out. A two-bed regenerative dryer removes the last moisture.',
+  why:'Pipelines and ships need bone-dry CO₂ to avoid corrosion and ice-like hydrates.',
+  figs:[['Raw CO₂ compressor and two-bed regenerative dryer (Linde design)','osti']]},
+ {g:'after',name:'Purify',title:'11 · Purify to 99.9%',T:'Chilled, liquid',P:'High',lab:'Purified CO₂',
+  comp:{co2:99.9,n2:0.08,o2:0.02,h2o:0,oth:0},
+  chem:[['CO₂(l) stays liquid; N₂ and O₂ boil off','Distillation: lighter gases are more volatile and leave from the top of the column']],
+  what:'The CO₂ is chilled until it liquefies and is cleaned in a distillation column. Leftover gas goes through a small extra unit (PSA) that recovers more CO₂.',
+  why:'Storage sites and pipelines have strict purity rules; oxygen in particular is limited.',
+  figs:[['Target 99.9% purity (Linde design)','osti']]},
+ {g:'after',name:'Store',title:'12 · Final compression, transport and storage',T:'Supercritical',P:'≈ 152.6 bar',lab:'Delivered CO₂',
+  comp:{co2:99.9,n2:0.08,o2:0.02,h2o:0,oth:0},
+  chem:[['Above 31.1 °C and 73.8 bar → supercritical CO₂','Dense like a liquid, flows like a gas, so a lot fits in porous rock'],['Ca²⁺ + CO₃²⁻ → CaCO₃','Over centuries some stored CO₂ turns into stone']],
+  what:'A final compressor raises the pressure so the CO₂ can travel by pipeline or ship to rock formations deep underground where it is stored permanently.',
+  why:'Capture only counts if the CO₂ stays out of the air. Shared pipelines and storage hubs (like Northern Lights for Brevik) let many plants join.',
+  figs:[['Delivered at 152.6 bar, at least 95% CO₂ (Linde design spec)','osti'],['Brevik ships its CO₂ to Northern Lights under the North Sea','brevik']]}
+];
+const COMP=[['co2','CO₂','#2a2f35'],['n2','N₂','#7fb2e6'],['o2','O₂','#e46f6f'],['h2o','H₂O','#2d8ad8'],['oth','SOx/NOx/dust','#a66bd3']];
+let procI=0, procTimer=null;
+function renderFlow(){
+  const f=document.getElementById('flow'); f.innerHTML='';
+  GROUPS.forEach(g=>{
+    const d=document.createElement('div'); d.className='grp '+g.id; d.innerHTML=`<h4>${g.t}</h4><div class="steps"></div>`;
+    STEPS.forEach((s,i)=>{ if(s.g!==g.id)return;
+      const b=document.createElement('button'); b.innerHTML=`<b>${i+1}</b>${s.name}${s.star?'<span class="star">★</span>':''}`;
+      b.onclick=()=>{stopProc();showStep(i);}; d.querySelector('.steps').appendChild(b); });
+    f.appendChild(d);
+  });
+}
+function showStep(i){
+  procI=i; const s=STEPS[i];
+  document.querySelectorAll('#flow button').forEach((b,k)=>b.classList.toggle('on',k===i));
+  const comp=COMP.filter(([k])=>s.comp[k]>0).map(([k,n,c])=>`<div style="flex:${s.comp[k]};background:${c}" title="${n} ${s.comp[k]}%"></div>`).join('');
+  const compTxt=COMP.filter(([k])=>s.comp[k]>0).map(([k,n,c])=>`<span><i style="background:${c}"></i>${n} ${s.comp[k]<0.1?s.comp[k]:fmt(s.comp[k],s.comp[k]<10&&s.comp[k]%1?1:0)}%</span>`).join('');
+  document.getElementById('stepCard').innerHTML=`<div class="stepcard"><div>
+    <h3>${s.title}</h3><p style="margin:0 0 6px">${s.what}</p><p style="margin:0;color:var(--muted)"><b style="color:var(--ink)">Why it matters:</b> ${s.why}</p>
+    <div class="cond"><div><b>${s.T}</b><span>Temperature</span></div><div><b>${s.P}</b><span>Pressure</span></div><div><b>${s.comp.co2}%</b><span>CO₂ in the stream</span></div></div>
+    <div class="note" style="font-weight:600;color:var(--ink)">${s.lab}</div><div class="compbar">${comp}</div><div class="legend" style="margin-top:2px">${compTxt}</div>
+    ${s.chem.map(([e,n])=>`<div class="chem">${e}<small>${n}</small></div>`).join('')}
+  </div><div>
+    <h3 style="font-size:16px">Key numbers</h3>
+    ${s.figs.map(([t,k])=>`<div class="fact"><span>${t}</span><b>${ref(k)}</b></div>`).join('')}
+    ${s.heat?`<div class="heatnote">★ ${s.heat} ${ref(s.heatSrc)}</div>`:''}
+  </div></div>`;
+  document.getElementById('procCount').textContent=`Step ${i+1} of ${STEPS.length}`;
+}
+function stopProc(){ clearInterval(procTimer); procTimer=null; procPlay.textContent='▶ Play the whole process'; }
+function playProc(){ if(procTimer){stopProc();return;} if(procI>=STEPS.length-1)procI=-1; showStep(procI+1); procPlay.textContent='❚❚ Pause';
+  procTimer=setInterval(()=>{ if(procI>=STEPS.length-1){stopProc();return;} showStep(procI+1); },5000); }
+
+/* =============================================================
+   G. SECTION 5: THE ROTATING WHEEL
+   ============================================================= */
+const W={ctx:null, phi:0, beds:[], sel:0, run:true, cycle:60, bedKg:40, total:0, last:0, N:48};
+const ZONES=[{n:'Capture',a0:0,a1:180,c:'#1f6fd1',la:40},{n:'Steam',a0:180,a1:252,c:'#e0552b',la:216},{n:'Condition',a0:252,a1:360,c:'#0f9a82',la:306}];
+function zoneOf(deg){ deg=((deg%360)+360)%360; return ZONES.find(z=>deg>=z.a0&&deg<z.a1); }
+function initWheel(){
+  W.ctx=hiDPI(document.getElementById('wheelCanvas'),560,560);
+  for(let i=0;i<W.N;i++) W.beds.push({q:S.qd,T:S.Ta});
+  document.getElementById('wheelCanvas').addEventListener('click',e=>{
+    const r=e.target.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width*560-280, y=(e.clientY-r.top)/r.height*560-280;
+    const d=Math.hypot(x,y); if(d<104||d>222) return;
+    let ang=Math.atan2(y,x)*180/Math.PI; ang=((ang+90)%360+360)%360;   // 0° = top, clockwise
+    W.sel=((Math.round((ang-W.phi)/(360/W.N))%W.N)+W.N)%W.N;
+  });
+  W.last=performance.now(); requestAnimationFrame(stepWheel);
+}
+function wheelRates(){
+  const tpd=W.N/W.cycle*86400*W.bedKg*S.wc*MW_CO2/1e6;   // tonnes CO2 per day
+  W.tpd=tpd; wRate.textContent=fmt(tpd); wSteam.textContent=fmt(tpd*S.duty/2.2);
+}
+function stepWheel(now){
+  const dt=Math.min(0.05,(now-W.last)/1000); W.last=now;
+  if(W.run){
+    W.phi=(W.phi+360/W.cycle*dt)%360;
+    W.total+=W.tpd/86400*dt*1000;
+    W.beds.forEach((b,i)=>{
+      const z=zoneOf(W.phi+i*360/W.N).n;
+      const k=dt/(W.cycle*0.06);
+      if(z==='Capture'){ b.q+=(S.qa-b.q)*k*0.6; b.T+=(S.Ta+3-b.T)*k*2; }
+      else if(z==='Steam'){ b.q+=(S.qd-b.q)*k*2.2; b.T+=(S.Td-b.T)*k*3; }
+      else { b.T+=(S.Ta-b.T)*k*1.6; }
+    });
+  }
+  drawWheel();
+  const b=W.beds[W.sel]; const z=zoneOf(W.phi+W.sel*360/W.N).n;
+  wBed.textContent='#'+(W.sel+1); wBedLbl.textContent='Selected bed: in '+z.toLowerCase()+' zone';
+  wLoad.textContent=b.q.toFixed(2); wTemp.textContent=Math.round(b.T)+' °C';
+  wTot.textContent=W.total>1000?fmt(W.total/1000,2)+' t':fmt(W.total)+' kg';
+  requestAnimationFrame(stepWheel);
+}
+function mix(c1,c2,t){ const a=c1.match(/\w\w/g).map(h=>parseInt(h,16)), b=c2.match(/\w\w/g).map(h=>parseInt(h,16)); return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'; }
+function drawWheel(){
+  const ctx=W.ctx, cx=280, cy=280, r0=104, r1=212;
+  ctx.clearRect(0,0,560,560);
+  const rad=d=>(d-90)*Math.PI/180;
+  // fixed zone bands outside the wheel
+  ZONES.forEach(z=>{ ctx.strokeStyle=z.c; ctx.lineWidth=10; ctx.beginPath(); ctx.arc(cx,cy,r1+16,rad(z.a0)+0.02,rad(z.a1)-0.02); ctx.stroke();
+    const m=rad(z.la), cm=Math.cos(m); ctx.fillStyle=z.c; ctx.font='700 13px system-ui';
+    ctx.textAlign=cm>0.4?'left':cm<-0.4?'right':'center';
+    ctx.fillText(z.n.toUpperCase(),cx+cm*(r1+28),cy+Math.sin(m)*(r1+34)+4); });
+  // beds
+  const step=360/W.N;
+  W.beds.forEach((b,i)=>{
+    const a=W.phi+i*step, z=zoneOf(a).n;
+    const load=Math.min(1,b.q/Math.max(S.qa,0.01));
+    let col= z==='Steam'? mix('f7c9b8','e0552b',Math.min(1,(b.T-S.Ta)/(S.Td-S.Ta+1))) : z==='Condition'? mix('bfe9de','0f9a82',load*0.6+0.2) : mix('dbe8f8','1f4f99',load);
+    ctx.fillStyle=col; ctx.beginPath(); ctx.arc(cx,cy,r1,rad(a-step/2+0.6),rad(a+step/2-0.6)); ctx.arc(cx,cy,r0,rad(a+step/2-0.6),rad(a-step/2+0.6),true); ctx.closePath(); ctx.fill();
+    if(i===W.sel){ ctx.strokeStyle='#0f1f2e'; ctx.lineWidth=3; ctx.stroke(); }
+  });
+  // hub
+  ctx.fillStyle='#0f1f2e'; ctx.beginPath(); ctx.arc(cx,cy,r0-10,0,7); ctx.fill();
+  ctx.fillStyle='#fff'; ctx.textAlign='center'; ctx.font='700 17px system-ui'; ctx.fillText('48 beds',cx,cy-12);
+  ctx.font='13px system-ui'; ctx.fillStyle='#b7c6d4'; ctx.fillText('1 turn = '+W.cycle+' s',cx,cy+8); ctx.fillText('CALF-20 filters',cx,cy+26);
+  // flow arrows: flue gas in at capture zone, steam in at steam zone
+  ctx.fillStyle='#5b6b7a'; ctx.font='600 12px system-ui'; ctx.textAlign='left';
+  ctx.fillText('Flue gas in →',8,22); ctx.fillText('CO₂-free gas → stack',8,40);
+  ctx.textAlign='right'; ctx.fillText('Steam in →',552,548); ctx.fillText('CO₂ + steam out →',552,530);
+}
+
+/* =============================================================
+   H. SECTION 6: ENERGY, NET CO2 AND MY IMPROVEMENT
+   ============================================================= */
+const E={src:'gas'};
+const PRESETS=[
+  {n:'Today: gas boiler',v:{cap:90,wh:0,re:0,src:'gas'}},
+  {n:'Svante Portland study (≈20%)',v:{cap:20,wh:0.45,re:0,src:'gas'}},
+  {n:'Brevik-like (≈50%)',v:{cap:50,wh:1.1,re:0,src:'gas'}},
+  {n:'★ My improvement',v:{cap:90,wh:1.1,re:30,src:'gas'}}
+];
+function renderPresets(){
+  const p=document.getElementById('presets');
+  PRESETS.forEach(ps=>{ const b=document.createElement('button'); b.className='chip'; b.textContent=ps.n;
+    b.onclick=()=>{ eCap.value=ps.v.cap; eWH.value=ps.v.wh; eRe.value=ps.v.re; setSrc(ps.v.src); document.querySelectorAll('#presets .chip').forEach(c=>c.classList.toggle('on',c===b)); calcEnergy(); };
+    p.appendChild(b); });
+}
+function setSrc(s){ E.src=s; document.querySelectorAll('[data-src]').forEach(c=>c.classList.toggle('on',c.dataset.src===s)); }
+function calcEnergy(){
+  const clk=+eClk.value, ef=+eEf.value, cap=+eCap.value/100, duty=+eDuty.value, elec=+eElec.value, wh=+eWH.value, re=+eRe.value/100, grid=+eGrid.value;
+  oClk.textContent=clk.toFixed(1)+' Mt/yr'; oEf.textContent=ef.toFixed(2)+' t'; oCap.textContent=Math.round(cap*100)+'%';
+  oDuty.textContent=duty.toFixed(1)+' GJ'; oElec.textContent=elec+' kWh'; oWH.textContent=wh.toFixed(2)+' GJ/t clinker'; oRe.textContent=Math.round(re*100)+'%'; oGrid.textContent=grid.toFixed(2)+' t/MWh';
+  const plantCO2=clk*ef, co2=plantCO2*cap;            // Mt/yr
+  const heat=co2*duty;                                 // PJ/yr  (Mt × GJ/t)
+  const recyc=heat*re, waste=clk*wh;
+  const free=Math.min(heat,waste+recyc), bought=heat-free;
+  const wasteUsed=Math.max(0,free-recyc);
+  let heatCO2=0;                                        // Mt CO2 from bought heat
+  if(E.src==='gas') heatCO2=bought*0.0561/0.9;          // 56.1 kg CO2/GJ gas, 90% boiler
+  if(E.src==='elec') heatCO2=bought*277778/0.99*grid/1e6;
+  const elecCO2=co2*1e6*elec/1000*grid/1e6;             // Mt
+  const extra=heatCO2+elecCO2, net=co2-extra;
+  E.co2=co2; E.net=net; E.bought=bought; E.elecPerT=elec;
+  eCO2.textContent=co2.toFixed(2); eHeat.textContent=heat.toFixed(2);
+  eCover.textContent=heat>0?Math.round(free/heat*100)+'%':'–';
+  eExtra.textContent=extra.toFixed(3); eNet.textContent=net.toFixed(2); eEff.textContent=co2>0?Math.round(net/co2*100)+'%':'–';
+  const hb=document.getElementById('heatbar'), t=heat||1;
+  hb.innerHTML=`<div style="flex:${wasteUsed/t};background:var(--gold)">${wasteUsed/t>0.08?'Waste '+Math.round(wasteUsed/t*100)+'%':''}</div><div style="flex:${recyc/t};background:var(--cool)">${recyc/t>0.08?'Recycled '+Math.round(recyc/t*100)+'%':''}</div><div style="flex:${bought/t};background:var(--hot)">${bought/t>0.08?'Bought '+Math.round(bought/t*100)+'%':''}</div>`;
+  // the Iterate question: max capture with zero extra fuel
+  const effDuty=duty*(1-re);
+  const zeroMt=effDuty>0?waste/effDuty:0; let zeroPct=zeroMt/plantCO2*100; const capped=zeroPct>95; zeroPct=Math.min(zeroPct,95);
+  eZero.textContent=Math.round(zeroPct)+'% of the plant\'s CO₂';
+  eZeroTxt.textContent=`≈ ${Math.min(zeroMt,plantCO2*0.95).toFixed(2)} Mt CO₂ per year using ${wh.toFixed(2)} GJ of waste heat per tonne of clinker`+(re>0?` and recycling ${Math.round(re*100)}% of the steam heat`:'')+(capped?' (capped at 95%, the practical capture limit)':'')+'. Electricity is still needed for fans and compression.';
+  const r=co2>0?net/co2:0, v=document.getElementById('eVerdict');
+  if(r>=0.9){ v.className='verdict good'; v.innerHTML=`<b>Passes the "no extra CO₂" test.</b> The capture plant adds only ${Math.round((1-r)*100)}% back. ${bought<0.01?'All heat comes from waste or recycled steam.':''}`; }
+  else if(r>=0.75){ v.className='verdict mid'; v.innerHTML=`<b>Partly passes.</b> For every 100 t captured, ${Math.round((1-r)*100)} t of new CO₂ is made by the plant's own energy use. More waste heat, steam recycling or a cleaner grid would close the gap.`; }
+  else { v.className='verdict bad'; v.innerHTML=`<b>Fails the "no extra CO₂" test.</b> ${Math.round((1-r)*100)} t of new CO₂ for every 100 t captured. The energy source is cancelling much of the benefit.`; }
+  if(E.src==='bio') v.innerHTML+=' <i>Biomass counted as zero-carbon here; only true if it is sustainably grown.</i>';
+  calcCost();
+}
+
+/* =============================================================
+   I. SECTION 7: COST
+   ============================================================= */
+function calcCost(){
+  const capex=+cCapex.value, i=+cInt.value/100, n=+cLife.value, hp=+cHeatP.value, ep=+cElP.value, ts=+cTS.value;
+  oCapex.textContent='$'+capex; oInt.textContent=i*100+'%'; oLife.textContent=n+' years'; oHeatP.textContent='$'+hp+'/GJ'; oElP.textContent='$'+ep+'/MWh'; oTS.textContent='$'+ts+'/t';
+  const crf=i*Math.pow(1+i,n)/(Math.pow(1+i,n)-1);
+  const cCap=capex*crf;
+  const boughtPerT=E.co2>0?E.bought/E.co2:0;                         // GJ per tonne
+  const heatPrice=E.src==='elec'?ep/3.6/0.99:hp;
+  const cHeat=boughtPerT*heatPrice, cEl=E.elecPerT*ep/1000, cOM=0.035*capex+3;
+  const tot=cCap+cHeat+cEl+cOM+ts, eff=E.co2>0?E.net/E.co2:1;
+  cPerT.textContent='$'+Math.round(tot); cPerNet.textContent=eff>0?'$'+Math.round(tot/eff):'n/a'; cYear.textContent=fmt(tot*E.co2,0);
+  const parts=[[cCap,'#506477','Plant'],[cHeat,'var(--hot)','Heat'],[cEl,'var(--cold)','Power'],[cOM,'#9aa7b4','Running'],[ts,'var(--cool)','T&S']];
+  costbar.innerHTML=parts.map(([v,c,l])=>`<div style="flex:${v};background:${c}">${v/tot>0.1?l+' $'+Math.round(v):''}</div>`).join('');
+  const rows=[['Pure streams: ethanol, gas processing (IEA)',15,25,'#8fa3b5'],['Diluted industrial streams (IEA)',40,120,'#d98c0b'],['Brevik, amine on cement (≈)',100,110,'#a66bd3'],['This plant, your settings',tot,tot,'#0f1f2e'],['Direct air capture (indicative)',400,1000,'#6a3ea1']];
+  const max=500;
+  costCompare.innerHTML=rows.map(([l,a,b,c])=>`<div class="costrow"><span>${l}</span><div class="track"><div class="seg" style="left:${Math.min(a,max)/max*100}%;width:${Math.max(1.2,(Math.min(b,max)-Math.min(a,max))/max*100)}%;background:${c}"></div></div><span class="val">${a===b?'$'+Math.round(a):'$'+a+'–'+b}</span></div>`).join('')+'<p class="note">Scale ends at $500; direct air capture runs off the chart.</p>';
+}
+
+/* =============================================================
+   J. SECTION 8–10: REALITY CHECK, FATES, GLOSSARY, SOURCES
+   ============================================================= */
+const CHECKS=[
+  ['y','Captures important carbon','Built for cement, lime, steel, pulp and hydrogen. CALF-20 has been tested for over 10,000 hours on real kiln gas at Lafarge\'s Richmond cement plant.','ieaghg'],
+  ['y','Point-source capture','It treats smokestack gas (≈ 15–25% CO₂ for cement), not open air, so it works with the concentration problem rather than against it.','sv'],
+  ['p','Does not emit extra CO₂','Only if the steam is clean. Most capture plants today make steam by burning gas. Waste-heat use has been studied (Portland: a 20% case needed no extra gas) and newer designs reuse heat normally rejected to cooling. Test it yourself in the energy calculator.','netl'],
+  ['p','Uses less energy thanks to waste heat','A weak physical grip (≈ 39 kJ/mol) needs less heat than amines, and waste-heat integration is designed in. But it is proven in studies and pilots, not yet at full commercial cement scale.','ieaghg'],
+  ['n','Does not need a lot of money','Still capital-heavy. Svante raised a USD 318M Series E (2022) and CAD 137M from the Canada Growth Fund (2024), and projects lean on carbon credits such as the Microsoft deal. It aims to be cheaper than amines, but cheap it is not.','eraP'],
+  ['p','Scale: 10 million tonnes a year','That is the filter-making capacity of the Burnaby gigafactory. Actual captured tonnes are still at pilot scale (1 t/day cement, 30 t/day oil site).','eraP']
+];
+const FATES=[
+  ['Permanent geological storage','Pumped ≈ 1–3 km underground and trapped for thousands of years. Brevik ships CO₂ to Northern Lights under the North Sea.','y','Counts fully'],
+  ['Concrete and minerals','CO₂ reacts with calcium to form solid carbonate inside concrete or aggregates. Locked away as stone.','y','Counts fully'],
+  ['Carbon removal (BECCS)','Capturing CO₂ from burning plants (biomass) and storing it removes carbon from the air. Basis of the Svante–Microsoft deal.','y','Negative emissions'],
+  ['Enhanced oil recovery','CO₂ pushes extra oil out of old wells. Much stays underground, but the oil produced is burned. Svante\'s 30 t/day Lashburn pilot supplied CO₂ for heavy oil recovery.','p','Partly cancels'],
+  ['Fuels and chemicals','Turning CO₂ into fuel needs a lot of energy, and burning the fuel releases the CO₂ again within months.','n','Recycled, not removed'],
+  ['Drinks and greenhouses','Fizzy drinks and plant growth release the CO₂ within days.','n','Back in the air quickly']
+];
+const GLOSS=[
+  ['Adsorption','Molecules sticking onto a surface (Svante). Not to be confused with absorption.'],
+  ['Absorption','Molecules dissolving into a liquid (amine plants like Brevik).'],
+  ['MOF','Metal-organic framework: metal ions linked by organic molecules into a porous crystal. 2025 Nobel Prize in Chemistry.'],
+  ['CALF-20','The zinc MOF Svante uses: Zn₂(1,2,4-triazolate)₂(oxalate). Made at scale by BASF.'],
+  ['Physisorption','Weak physical attraction (dispersion forces); easy to reverse with heat.'],
+  ['Chemisorption','Capture by forming a chemical bond; stronger grip, more energy to release.'],
+  ['Isotherm','A curve of how much gas a material holds versus pressure, at one temperature.'],
+  ['Working capacity','CO₂ held at capture minus CO₂ left after release: what each cycle delivers.'],
+  ['Temperature swing adsorption (TSA)','Catch cold, release hot, repeat.'],
+  ['VeloxoTherm','Svante\'s rapid-cycle TSA process using direct low-pressure steam.'],
+  ['RAM','Rotary adsorption machine: the wheel holding 48 structured filter beds.'],
+  ['Structured adsorbent bed','Thin sheets coated with sorbent and stacked with gaps for gas to flow.'],
+  ['Flue gas','Exhaust gas from a furnace, kiln or boiler.'],
+  ['Clinker','The grey nodules made in a cement kiln, ground with gypsum to make cement.'],
+  ['Calcination','CaCO₃ → CaO + CO₂: limestone breaking down when heated.'],
+  ['Direct contact cooler','A tower where gas meets a water spray to cool and clean it.'],
+  ['Guard bed','A cheap protective layer that catches harmful traces before the expensive filter.'],
+  ['Latent heat','Energy released when steam condenses to water (≈ 2,260 kJ/kg).'],
+  ['Waste heat','Heat a factory produces but throws away, for example hot exhaust gas.'],
+  ['Supercritical CO₂','CO₂ above 31.1 °C and 73.8 bar: dense like a liquid, flows like a gas.'],
+  ['Point-source capture','Capturing CO₂ at a smokestack where it is concentrated.'],
+  ['Direct air capture','Capturing CO₂ from open air (≈ 0.04%). Much harder.'],
+  ['Net CO₂ avoided','CO₂ captured minus the CO₂ created to power the capture.'],
+  ['EOR','Enhanced oil recovery: injecting CO₂ to push more oil out of a well.']
+];
+function renderStatic(){
+  checks.innerHTML='<h3>Scorecard</h3>'+CHECKS.map(([s,t,d,k])=>`<div class="check"><div class="ic ${s}">${s==='y'?'✓':s==='p'?'~':'✗'}</div><div><b>${t}</b> <span class="pill ${s==='y'?'easy':s==='p'?'':'important'}" style="background:${s==='y'?'var(--cool-bg)':s==='p'?'var(--gold-bg)':'var(--hot-bg)'};color:${s==='y'?'#0b6b5a':s==='p'?'#8a5a06':'#a83a18'}">${s==='y'?'Proven':s==='p'?'Partly':'Not yet'}</span><p>${d} ${ref(k)}</p></div></div>`).join('');
+  fates.innerHTML=FATES.map(([t,d,s,l])=>`<div class="card"><div class="check" style="border:0;padding:0"><div class="ic ${s}">${s==='y'?'✓':s==='p'?'~':'✗'}</div><div><b>${t}</b><p style="margin:2px 0 0;font-size:13px;font-weight:600;color:${s==='y'?'var(--good)':s==='p'?'var(--gold)':'var(--bad)'}">${l}</p></div></div><p style="margin:10px 0 0;font-size:14.5px;color:var(--muted)">${d}</p></div>`).join('');
+  gloss.innerHTML=GLOSS.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  srcList.innerHTML=ORDER.map(k=>`<li><a href="${SRC[k].u}" target="_blank" rel="noopener">${SRC[k].t}</a></li>`).join('');
+}
+
+
+/* =============================================================
+   L. THE ILLUSTRATED CYCLE (rock → kiln → air or capture → rock)
+   ============================================================= */
+const CY={
+  air:[
+    {el:['quarry'],t:'Locked in rock',x:'For millions of years this carbon has been part of limestone, made from ancient sea shells. It is harmless here.',c:'CaCO₃ (solid limestone)'},
+    {el:['quarry','kiln'],t:'Freed in the kiln',x:'Crushed limestone is heated to about 900 °C and breaks apart. The CO₂ that was locked in rock becomes a gas. Burning fuel to reach ≈ 1,450 °C adds more.',c:'CaCO₃ → CaO + CO₂     C + O₂ → CO₂'},
+    {el:['kiln','chimney'],t:'Up the chimney',x:'Without capture, the smoke (≈ 20% CO₂) goes straight up the stack. Each tonne of clinker releases about 0.85 t of CO₂.',c:'≈ 0.53 t from rock + ≈ 0.32 t from fuel'},
+    {el:['atmo'],t:'Into the air for centuries',x:'Once in the atmosphere, the CO₂ spreads out to about 0.04%. Much of it stays for hundreds of years, and now it is 500 times harder to catch.',c:'Atmospheric CO₂ ≈ 425 ppm and rising'},
+    {el:['atmo','heat'],t:'Heat gets trapped',x:'CO₂ molecules absorb infrared heat leaving the Earth and send part of it back down. More CO₂ means a warmer planet.',c:'CO₂ absorbs infrared at ≈ 15 µm'},
+    {el:['glacier'],t:'Glaciers melt',x:'Warming melts glaciers and ice sheets and raises the sea. Some ice sheets may already be near their tipping points. The carbon never returns to rock on any human timescale.',c:'The cycle stays open'}
+  ],
+  cap:[
+    {el:['quarry'],t:'Locked in rock',x:'The same carbon atom starts in limestone, locked away for millions of years.',c:'CaCO₃ (solid limestone)'},
+    {el:['quarry','kiln'],t:'Freed in the kiln',x:'The kiln still releases it; no clean fuel can stop this part of cement\'s CO₂. But this time the smoke is sent to the capture plant instead of the sky.',c:'CaCO₃ → CaO + CO₂'},
+    {el:['kiln','capture'],t:'Caught by Svante\'s filters',x:'The smoke is cooled and cleaned, then flows through CALF-20 filters on a spinning wheel. CO₂ sticks; nitrogen and oxygen leave as clean gas. Steam releases the CO₂ about every 60 seconds.',c:'CO₂(g) + site ⇌ CO₂·site'},
+    {el:['capture','pipe'],t:'Compressed and sent away',x:'The CO₂ is dried, purified to ≈ 99.9% and squeezed to ≈ 150 bar so it can travel by pipeline or ship.',c:'Above 31.1 °C and 73.8 bar: supercritical CO₂'},
+    {el:['pipe','store'],t:'Stored deep underground',x:'It is injected 1–3 km down into porous rock under a tight cap rock, where heat and pressure keep it dense.',c:'CO₂ + H₂O ⇌ H₂CO₃ ⇌ H⁺ + HCO₃⁻'},
+    {el:['store','mineral','quarry'],t:'Back to rock: the loop closes',x:'Over centuries some of the stored CO₂ reacts with minerals and turns back into carbonate rock, the same kind of rock it came from.',c:'Ca²⁺ + CO₃²⁻ → CaCO₃'}
+  ]
+};
+const cy={mode:'air',i:0};
+function showCy(){
+  const st=CY[cy.mode][cy.i];
+  document.querySelectorAll('#cySvg .cy-path').forEach(g=>g.classList.toggle('off',g.dataset.path!==cy.mode));
+  document.querySelectorAll('#cySvg .cy-el').forEach(g=>{ const on=st.el.includes(g.dataset.el); g.classList.toggle('dim',!on); g.classList.toggle('hl',on); });
+  cyStep.textContent=`Stage ${cy.i+1} of ${CY[cy.mode].length} · ${cy.mode==='air'?'without capture':'with Svante capture'}`;
+  cyTitle.textContent=st.t; cyText.textContent=st.x; cyChem.textContent=st.c;
+  cyNext.textContent=cy.i===CY[cy.mode].length-1?(cy.mode==='air'?'Now try it with capture →':'Start again ↺'):'Next →';
+}
+function initCy(){
+  document.querySelectorAll('#cyMode .chip').forEach(b=>b.onclick=()=>{ cy.mode=b.dataset.mode; cy.i=0; document.querySelectorAll('#cyMode .chip').forEach(x=>x.classList.toggle('on',x===b)); showCy(); });
+  cyPrev.onclick=()=>{ cy.i=Math.max(0,cy.i-1); showCy(); };
+  cyNext.onclick=()=>{ const n=CY[cy.mode].length;
+    if(cy.i<n-1){cy.i++;}
+    else if(cy.mode==='air'){ document.querySelector('#cyMode [data-mode=cap]').click(); return; }
+    else cy.i=0;
+    showCy(); };
+  showCy();
+}
+/* DAC comparison numbers */
+function initDac(){
+  const vol=y=>MOL_PER_T*0.022414/y;
+  bVolP.textContent='≈ '+fmt(Math.round(vol(0.2)/100)*100)+' m³';
+  bVolA.textContent='≈ '+(vol(0.00042)/1e6).toFixed(1)+' million m³';
+  bWP.textContent=(wmin(0.2)*MOL_PER_T/1e9).toFixed(2)+' GJ/t';
+  bWA.textContent=(wmin(0.00042)*MOL_PER_T/1e9).toFixed(2)+' GJ/t ('+(wmin(0.00042)/wmin(0.2)).toFixed(1)+'×)';
+  dacRefs.innerHTML='Sources: '+['dacnetl','cwgen3','cwsup','mmm'].map(ref).join(' ');
+}
+
+/* =============================================================
+   K. START EVERYTHING
+   ============================================================= */
+function bind(id,fn){ document.getElementById(id).addEventListener('input',fn); }
+window.addEventListener('DOMContentLoaded',()=>{
+  renderCbars(); showSrc(); initCy(); initDac();
+  initMol();
+  molT.addEventListener('input',e=>setMolT(e.target.value));
+  molCold.onclick=()=>setMolT(40); molHot.onclick=()=>setMolT(130);
+  isoCtx=hiDPI(document.getElementById('isoCanvas'),640,380);
+  ['iTa','iTd','iY','iRH'].forEach(id=>bind(id,onIso));
+  window.W=W; onIso();
+  renderFlow(); showStep(0);
+  procPlay.onclick=playProc; procPrev.onclick=()=>{stopProc();showStep(Math.max(0,procI-1));}; procNext.onclick=()=>{stopProc();showStep(Math.min(STEPS.length-1,procI+1));};
+  initWheel(); wheelRates();
+  bind('iCyc',e=>{W.cycle=+e.target.value; oCyc.textContent=W.cycle+' s'; wheelRates();});
+  bind('iBed',e=>{W.bedKg=+e.target.value; oBed.textContent=W.bedKg+' kg'; wheelRates();});
+  wheelPause.onclick=()=>{W.run=!W.run; wheelPause.textContent=W.run?'❚❚ Pause':'▶ Play';};
+  renderPresets();
+  ['eClk','eEf','eCap','eDuty','eElec','eWH','eRe','eGrid'].forEach(id=>bind(id,calcEnergy));
+  document.querySelectorAll('[data-src]').forEach(c=>c.onclick=()=>{setSrc(c.dataset.src);calcEnergy();});
+  useIso.onclick=()=>{ eDuty.value=Math.min(4,Math.max(1.5,S.duty)).toFixed(1); calcEnergy(); };
+  ['cCapex','cInt','cLife','cHeatP','cElP','cTS'].forEach(id=>bind(id,calcCost));
+  calcEnergy();
+  renderStatic();
+  // highlight the current section in the top bar
+  const links=[...document.querySelectorAll('nav.top a')];
+  const obs=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting) links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+en.target.id)); }),{rootMargin:'-40% 0px -55% 0px'});
+  document.querySelectorAll('section[id]').forEach(s=>obs.observe(s));
+});
+
+</script>
+</body>
+</html>
